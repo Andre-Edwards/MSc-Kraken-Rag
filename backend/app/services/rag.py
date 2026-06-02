@@ -48,12 +48,24 @@ def _build_judge_prompt(question: str, answer: str, hits: list[dict]) -> str:
     return f"""
 Evaluate whether the answer is supported by the retrieved context.
 
+Be strict. A score of 1.0 is rare and means every factual claim is directly supported by the retrieved context and cited correctly. Penalize vague answers, missing citations, citation markers that point to weak evidence, and any claim that requires outside knowledge.
+
 Return JSON with these keys:
-- groundedness_score: number from 0 to 1
-- citation_score: number from 0 to 1
-- relevance_score: number from 0 to 1
+- groundedness_score: number from 0 to 1, where 1 means no unsupported factual claims
+- citation_score: number from 0 to 1, where 1 means each important factual claim has a citation to the correct chunk
+- relevance_score: number from 0 to 1, where 1 means the answer directly addresses the question without padding
 - supported: boolean
-- notes: short string
+- verdict: "pass", "partial", or "fail"
+- unsupported_claims: array of specific unsupported or weakly supported claims
+- missing_citations: array of important claims that needed citations
+- incorrect_citations: array of citation labels that do not support the nearby claim
+- notes: short, specific string explaining the score
+
+Scoring guide:
+- 1.0: exact, complete, correctly cited, no unsupported claims
+- 0.7: mostly supported but has minor gaps, vague wording, or incomplete citations
+- 0.4: partially supported but has important omissions or weak citations
+- 0.0: unsupported, irrelevant, or not answerable from the retrieved context
 
 Question:
 {question}

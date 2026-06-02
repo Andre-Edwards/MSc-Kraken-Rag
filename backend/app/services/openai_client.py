@@ -35,10 +35,11 @@ class OpenAIService:
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a strict RAG evaluation judge. Return valid JSON only.",
+                    "content": "You are a strict RAG evaluation judge. Return valid JSON only. Do not be generous.",
                 },
                 {"role": "user", "content": prompt},
             ],
+            model=settings.openai_judge_model or settings.openai_generation_model,
             temperature=0.0,
         )
         try:

@@ -112,6 +112,10 @@ export function App() {
   const [loadingAnswer, setLoadingAnswer] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [notice, setNotice] = useState('');
+  const [feedbackMode, setFeedbackMode] = useState<'closed' | 'needs_work'>('closed');
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackStatus, setFeedbackStatus] = useState('');
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
 
   const indexed = useMemo(() => {
     if (!status) return false;
@@ -143,6 +147,12 @@ export function App() {
     }
     boot();
   }, []);
+
+  useEffect(() => {
+    setFeedbackMode('closed');
+    setFeedbackComment('');
+    setFeedbackStatus('');
+  }, [activeResponse?.chat_log_id]);
 
   async function handleLogin(nextUser: User) {
     setUser(nextUser);
@@ -192,6 +202,22 @@ export function App() {
     setUser(null);
     setConversation([]);
     setActiveResponse(null);
+  }
+
+  async function handleFeedback(rating: number, comment?: string) {
+    if (!activeResponse || submittingFeedback) return;
+    setSubmittingFeedback(true);
+    setFeedbackStatus('');
+    try {
+      await sendFeedback(activeResponse.chat_log_id, rating, comment);
+      setFeedbackStatus(rating >= 4 ? 'Thanks, feedback saved.' : 'Thanks, your note was saved.');
+      setFeedbackMode('closed');
+      setFeedbackComment('');
+    } catch (err) {
+      setFeedbackStatus(err instanceof Error ? err.message : 'Feedback could not be saved.');
+    } finally {
+      setSubmittingFeedback(false);
+    }
   }
 
   if (booting) {
@@ -379,9 +405,41 @@ export function App() {
               <pre className="judgeBox">{JSON.stringify(activeResponse.judge, null, 2)}</pre>
             )}
             <div className="feedbackRow">
-              <button onClick={() => sendFeedback(activeResponse.chat_log_id, 5)}>Helpful</button>
-              <button onClick={() => sendFeedback(activeResponse.chat_log_id, 2)}>Needs work</button>
+              <button disabled={submittingFeedback} onClick={() => handleFeedback(5)}>
+                Helpful
+              </button>
+              <button disabled={submittingFeedback} onClick={() => setFeedbackMode('needs_work')}>
+                Needs work
+              </button>
             </div>
+            {feedbackMode === 'needs_work' && (
+              <form
+                className="feedbackForm"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  handleFeedback(2, feedbackComment.trim());
+                }}
+              >
+                <label>
+                  What needs work?
+                  <textarea
+                    value={feedbackComment}
+                    onChange={(event) => setFeedbackComment(event.target.value)}
+                    placeholder="Example: citation did not support the answer, answer was too vague, wrong document retrieved..."
+                    rows={4}
+                  />
+                </label>
+                <div className="feedbackActions">
+                  <button type="button" onClick={() => setFeedbackMode('closed')} disabled={submittingFeedback}>
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={submittingFeedback || !feedbackComment.trim()}>
+                    {submittingFeedback ? 'Saving...' : 'Save note'}
+                  </button>
+                </div>
+              </form>
+            )}
+            {feedbackStatus && <p className="feedbackStatus">{feedbackStatus}</p>}
           </>
         )}
       </aside>
