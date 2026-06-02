@@ -1,0 +1,77 @@
+# Deployment Checklist
+
+This project is easiest to demo with:
+
+- Render Web Service for the FastAPI backend
+- Render Static Site or Vercel for the React frontend
+- Render persistent disk mounted at `/var/data`
+
+Render persistent disks are available only at runtime, not during build or pre-deploy commands. For that reason, production indexing is handled by `backend/app/scripts/start_production.py`: it checks whether Chroma already has indexes on `/var/data/chroma`, indexes once if needed, and then starts Uvicorn.
+
+## Backend on Render
+
+Create a new **Web Service** from the GitHub repo.
+
+Recommended: make `kraken-rag-assistant` the root of your GitHub repo.
+
+Use these settings:
+
+```text
+Runtime: Python 3
+Root Directory: leave blank
+Build Command: cd backend && pip install -r requirements.txt
+Start Command: cd backend && python -m app.scripts.start_production
+```
+
+Add a persistent disk:
+
+```text
+Mount path: /var/data
+Size: 1 GB
+```
+
+Add environment variables:
+
+```text
+OPENAI_API_KEY=your_key
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+OPENAI_GENERATION_MODEL=gpt-4o-mini
+APP_SECRET_KEY=replace-with-a-long-random-secret
+DEMO_EMAIL=demo@example.com
+DEMO_PASSWORD=demo1234
+KRAKEN_PDF_DIR=/opt/render/project/src/data/kraken_PDFs
+CHROMA_DIR=/var/data/chroma
+SQLITE_PATH=/var/data/app.db
+AUTO_INGEST_ON_START=true
+FORCE_REINDEX_ON_START=false
+CORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173,https://YOUR-FRONTEND-URL
+PYTHON_VERSION=3.12.8
+```
+
+On the first deploy, Render will index the PDFs before the backend starts. Later deploys reuse `/var/data/chroma`.
+
+## Frontend on Render Static Site
+
+Create a new **Static Site** from the same GitHub repo.
+
+Use these settings:
+
+```text
+Root Directory: frontend
+Build Command: npm install --strict-ssl=false && npm run build
+Publish Directory: dist
+```
+
+Add environment variable:
+
+```text
+VITE_API_BASE_URL=https://YOUR-BACKEND.onrender.com
+```
+
+After the frontend URL is created, go back to the backend service and update:
+
+```text
+CORS_ORIGINS=https://YOUR-FRONTEND.onrender.com,http://127.0.0.1:5173,http://localhost:5173
+```
+
+Redeploy the backend after changing CORS.
