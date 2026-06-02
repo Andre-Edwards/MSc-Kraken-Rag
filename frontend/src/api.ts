@@ -1,6 +1,6 @@
 import type { ChatResponse, DocumentItem, StatusResponse, Strategy, User } from './types';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_KEY = 'kraken_rag_token';
 
 export function getToken() {
@@ -72,4 +72,9 @@ export async function sendFeedback(chat_log_id: number, rating: number, comment?
     method: 'POST',
     body: JSON.stringify({ chat_log_id, rating, comment }),
   });
+}
+
+export function getDocumentUrl(fileName: string, pageStart?: number) {
+  const pageHash = pageStart ? `#page=${pageStart}` : '';
+  return `${API_BASE}/api/documents/file/${encodeURIComponent(fileName)}${pageHash}`;
 }

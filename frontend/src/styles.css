@@ -232,6 +232,19 @@ textarea:focus {
   font-size: 13px;
 }
 
+.documentLink {
+  display: inline-flex;
+  margin: 0 0 10px;
+  color: var(--meta-blue);
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.documentLink:hover {
+  text-decoration: underline;
+}
+
 .iconButton {
   width: 38px;
   height: 38px;

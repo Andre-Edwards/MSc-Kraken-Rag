@@ -19,6 +19,7 @@ import {
   getDocuments,
   getStatus,
   getToken,
+  getDocumentUrl,
   ingest,
   login,
   me,
@@ -397,6 +398,14 @@ export function App() {
                   <p className="citationSource">
                     {item.file_name}, pages {item.page_start}-{item.page_end}
                   </p>
+                  <a
+                    className="documentLink"
+                    href={getDocumentUrl(item.file_name, item.page_start)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open PDF at page {item.page_start}
+                  </a>
                   <p className="chunkText">{item.text}</p>
                 </details>
               ))}

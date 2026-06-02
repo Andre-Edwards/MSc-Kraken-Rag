@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 
 from app.api.deps import get_current_user
 from app.core.config import settings
@@ -8,6 +11,29 @@ from app.services.vector_store import VectorStore
 
 
 router = APIRouter()
+
+
+def _resolve_pdf_file(file_name: str) -> Path:
+    if Path(file_name).name != file_name:
+        raise HTTPException(status_code=400, detail="Invalid file name")
+
+    pdf_dir = settings.resolve_pdf_dir()
+    candidate = pdf_dir / file_name
+    if candidate.exists() and candidate.is_file():
+        return candidate
+
+    lower_name = file_name.lower()
+    for path in pdf_dir.glob("*.pdf"):
+        if path.name.lower() == lower_name:
+            return path
+
+    raise HTTPException(status_code=404, detail="Document not found")
+
+
+@router.get("/file/{file_name}")
+def get_document_file(file_name: str) -> FileResponse:
+    path = _resolve_pdf_file(file_name)
+    return FileResponse(path=path, media_type="application/pdf", filename=path.name)
 
 
 @router.get("")

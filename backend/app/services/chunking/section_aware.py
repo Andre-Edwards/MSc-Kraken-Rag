@@ -293,6 +293,9 @@ def build_structure_aware_chunks(pages: list[PageRecord]) -> list[ChunkRecord]:
                 overlap_words=settings.section_chunk_overlap,
             )
             for piece_index, piece in enumerate(pieces):
+                piece_word_count = word_count(piece)
+                if piece_word_count < settings.section_min_chunk_words:
+                    continue
                 chunk_id = f"{slugify(doc_id)}::section::{section_index:04d}-{piece_index:02d}"
                 chunks.append(
                     ChunkRecord(
@@ -305,7 +308,7 @@ def build_structure_aware_chunks(pages: list[PageRecord]) -> list[ChunkRecord]:
                         page_start=section.page_start,
                         page_end=section.page_end,
                         section_title=section.section_title,
-                        word_count=word_count(piece),
+                        word_count=piece_word_count,
                         char_count=len(piece),
                     )
                 )

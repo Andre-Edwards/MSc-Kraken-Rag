@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     fixed_chunk_overlap: int = 60
     section_chunk_words: int = 380
     section_chunk_overlap: int = 70
+    section_min_chunk_words: int = 20
 
     min_retrieval_score: float = 0.18
     max_context_chunks: int = 5
