@@ -14,13 +14,17 @@ Create a new **Web Service** from the GitHub repo.
 
 Recommended: make `kraken-rag-assistant` the root of your GitHub repo.
 
+Important: choose **Runtime: Python 3** manually. If a failed deploy log shows a path like
+`/opt/render/project/go/src/github.com/...`, the service was created with the wrong runtime.
+Create a new Web Service as Python instead of continuing with that service.
+
 Use these settings:
 
 ```text
 Runtime: Python 3
 Root Directory: leave blank
-Build Command: cd backend && pip install -r requirements.txt
-Start Command: cd backend && python -m app.scripts.start_production
+Build Command: cd backend && python3 -m pip install -r requirements.txt
+Start Command: cd backend && python3 -m app.scripts.start_production
 ```
 
 Add a persistent disk:
