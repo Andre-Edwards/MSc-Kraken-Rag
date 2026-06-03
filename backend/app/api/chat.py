@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+from secrets import compare_digest
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.api.deps import get_current_user
+from app.core.config import settings
 from app.core.database import get_connection, utc_now
 from app.models import VALID_STRATEGIES
 from app.schemas import ChatRequest, FeedbackRequest
@@ -12,6 +14,12 @@ from app.services.rag import answer_question
 
 
 router = APIRouter()
+
+
+def _decode_json(value: str | None) -> object | None:
+    if value is None:
+        return None
+    return json.loads(value)
 
 
 @router.post("/query")
@@ -36,7 +44,11 @@ def history(user: dict = Depends(get_current_user)) -> dict:
         rows = conn.execute(
             """
             SELECT id, question, answer, chunking_strategy, citations_json,
-                   retrieval_score, refused, created_at
+                   retrieval_score, refused, top_k, run_judge, retrieved_count,
+                   embedding_model, generation_model, judge_model,
+                   embedding_latency_ms, vector_query_latency_ms,
+                   generation_latency_ms, judge_latency_ms, total_latency_ms,
+                   created_at
             FROM chat_logs
             WHERE user_id = ?
             ORDER BY id DESC
@@ -47,7 +59,7 @@ def history(user: dict = Depends(get_current_user)) -> dict:
     items = []
     for row in rows:
         item = dict(row)
-        item["citations"] = json.loads(item.pop("citations_json"))
+        item["citations"] = _decode_json(item.pop("citations_json"))
         items.append(item)
     return {"items": items}
 
@@ -57,9 +69,52 @@ def feedback(payload: FeedbackRequest, user: dict = Depends(get_current_user)) -
     with get_connection() as conn:
         cur = conn.execute(
             """
-            INSERT INTO feedback (user_id, chat_log_id, rating, comment, created_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO feedback (user_id, chat_log_id, feedback_type, rating, comment, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (user["id"], payload.chat_log_id, payload.rating, payload.comment, utc_now()),
+            (
+                user["id"],
+                payload.chat_log_id,
+                payload.feedback_type,
+                payload.rating,
+                payload.comment,
+                utc_now(),
+            ),
         )
     return {"ok": True, "feedback_id": cur.lastrowid}
+
+
+@router.get("/export")
+def export_logs(
+    _: dict = Depends(get_current_user),
+    x_admin_token: str | None = Header(default=None),
+) -> dict:
+    if not settings.admin_export_token:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin export is disabled. Set ADMIN_EXPORT_TOKEN to enable it.",
+        )
+    if not x_admin_token or not compare_digest(x_admin_token, settings.admin_export_token):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid admin export token")
+
+    with get_connection() as conn:
+        users = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT id, email, full_name, created_at FROM users ORDER BY id"
+            ).fetchall()
+        ]
+        chat_logs = [dict(row) for row in conn.execute("SELECT * FROM chat_logs ORDER BY id").fetchall()]
+        feedback_rows = [dict(row) for row in conn.execute("SELECT * FROM feedback ORDER BY id").fetchall()]
+
+    for item in chat_logs:
+        item["citations"] = _decode_json(item.pop("citations_json"))
+        item["evidence"] = _decode_json(item.pop("evidence_json"))
+        item["judge"] = _decode_json(item.pop("judge_json"))
+
+    return {
+        "exported_at": utc_now(),
+        "users": users,
+        "chat_logs": chat_logs,
+        "feedback": feedback_rows,
+    }

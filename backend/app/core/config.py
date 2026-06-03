@@ -28,6 +28,12 @@ class Settings(BaseSettings):
 
     demo_email: str = "demo@example.com"
     demo_password: str = "demo1234"
+    seed_testing_users: bool = True
+    testing_account_count: int = 10
+    testing_account_email_prefix: str = "tester"
+    testing_account_domain: str = "example.com"
+    testing_account_password_prefix: str = "kraken-test-"
+    admin_export_token: str | None = None
 
     kraken_pdf_dir: Path = Field(default_factory=lambda: PROJECT_ROOT.parent / "kraken_PDFs")
     chroma_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "chroma")

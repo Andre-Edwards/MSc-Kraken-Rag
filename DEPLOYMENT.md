@@ -43,6 +43,12 @@ OPENAI_GENERATION_MODEL=gpt-4o-mini
 APP_SECRET_KEY=replace-with-a-long-random-secret
 DEMO_EMAIL=demo@example.com
 DEMO_PASSWORD=demo1234
+SEED_TESTING_USERS=true
+TESTING_ACCOUNT_COUNT=10
+TESTING_ACCOUNT_EMAIL_PREFIX=tester
+TESTING_ACCOUNT_DOMAIN=example.com
+TESTING_ACCOUNT_PASSWORD_PREFIX=kraken-test-
+ADMIN_EXPORT_TOKEN=replace-with-a-private-export-token
 KRAKEN_PDF_DIR=/opt/render/project/src/data/kraken_PDFs
 CHROMA_DIR=/var/data/chroma
 SQLITE_PATH=/var/data/app.db
@@ -53,6 +59,23 @@ PYTHON_VERSION=3.12.8
 ```
 
 On the first deploy, Render will index the PDFs before the backend starts. Later deploys reuse `/var/data/chroma`.
+
+The backend seeds one demo user and 10 testing users on startup:
+
+```text
+demo@example.com / demo1234
+tester01@example.com / kraken-test-01
+tester02@example.com / kraken-test-02
+...
+tester10@example.com / kraken-test-10
+```
+
+To export all user testing logs after signing in, call:
+
+```text
+GET /api/chat/export
+Header: X-Admin-Token: your ADMIN_EXPORT_TOKEN value
+```
 
 ## Frontend on Render Static Site
 

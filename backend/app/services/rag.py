@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from time import perf_counter
 
 from app.core.config import settings
 from app.core.database import get_connection, utc_now
@@ -13,6 +14,10 @@ REFUSAL = (
     "I cannot find this information in the provided Kraken policy documents. "
     "Please check the source documents or consult the relevant policy owner."
 )
+
+
+def _elapsed_ms(start: float) -> int:
+    return round((perf_counter() - start) * 1000)
 
 
 def _format_context(hits: list[dict]) -> str:
@@ -126,47 +131,87 @@ def answer_question(
     if strategy not in VALID_STRATEGIES:
         raise ValueError(f"Unsupported chunking strategy: {strategy}")
 
+    total_start = perf_counter()
     openai_service = OpenAIService()
     vector_store = VectorStore()
 
-    query_embedding = openai_service.embed_texts([question])[0]
+    embedding_result = openai_service.embed_texts_with_metadata([question])
+    query_embedding = embedding_result["embeddings"][0]
+    vector_start = perf_counter()
     hits = vector_store.query(strategy, query_embedding=query_embedding, top_k=top_k)
+    vector_query_latency_ms = _elapsed_ms(vector_start)
     best_score = hits[0]["score"] if hits else 0.0
 
     refused = False
     judge = None
+    generation_result = None
+    judge_result = None
     if not hits or best_score < settings.min_retrieval_score:
         answer = REFUSAL
         refused = True
     else:
-        answer = openai_service.chat(_build_answer_prompt(question, hits))
+        generation_result = openai_service.chat_with_metadata(_build_answer_prompt(question, hits))
+        answer = generation_result["content"]
         if answer.strip().lower().startswith("i cannot find"):
             refused = True
         if run_judge:
-            judge = openai_service.judge_json(_build_judge_prompt(question, answer, hits))
+            judge_result = openai_service.judge_json_with_metadata(_build_judge_prompt(question, answer, hits))
+            judge = judge_result["judge"]
 
     citations = _citations_from_hits(hits)
     evidence = _evidence_from_hits(hits)
+    total_latency_ms = _elapsed_ms(total_start)
+    generation_model = generation_result["model"] if generation_result else settings.openai_generation_model
+    judge_model = None
+    if run_judge:
+        judge_model = (
+            judge_result["model"]
+            if judge_result
+            else settings.openai_judge_model or settings.openai_generation_model
+        )
 
     with get_connection() as conn:
         cur = conn.execute(
             """
             INSERT INTO chat_logs (
-                user_id, question, answer, chunking_strategy, citations_json,
-                evidence_json, judge_json, retrieval_score, refused, created_at
+                user_id, question, answer, chunking_strategy, top_k, run_judge,
+                retrieved_count, citations_json, evidence_json, judge_json,
+                retrieval_score, refused, embedding_model, generation_model,
+                judge_model, embedding_latency_ms, vector_query_latency_ms,
+                generation_latency_ms, judge_latency_ms, total_latency_ms,
+                generation_prompt_tokens, generation_completion_tokens,
+                generation_total_tokens, judge_prompt_tokens,
+                judge_completion_tokens, judge_total_tokens, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
                 question,
                 answer,
                 strategy,
+                top_k,
+                1 if run_judge else 0,
+                len(hits),
                 json.dumps(citations),
                 json.dumps(evidence),
                 json.dumps(judge) if judge is not None else None,
                 best_score,
                 1 if refused else 0,
+                embedding_result["model"],
+                generation_model,
+                judge_model,
+                embedding_result["duration_ms"],
+                vector_query_latency_ms,
+                generation_result["duration_ms"] if generation_result else None,
+                judge_result["duration_ms"] if judge_result else None,
+                total_latency_ms,
+                generation_result["prompt_tokens"] if generation_result else None,
+                generation_result["completion_tokens"] if generation_result else None,
+                generation_result["total_tokens"] if generation_result else None,
+                judge_result["prompt_tokens"] if judge_result else None,
+                judge_result["completion_tokens"] if judge_result else None,
+                judge_result["total_tokens"] if judge_result else None,
                 utc_now(),
             ),
         )
@@ -182,4 +227,19 @@ def answer_question(
         "judge": judge,
         "retrieval_score": best_score,
         "refused": refused,
+        "top_k": top_k,
+        "run_judge": run_judge,
+        "retrieved_count": len(hits),
+        "latency_ms": {
+            "embedding": embedding_result["duration_ms"],
+            "vector_query": vector_query_latency_ms,
+            "generation": generation_result["duration_ms"] if generation_result else None,
+            "judge": judge_result["duration_ms"] if judge_result else None,
+            "total": total_latency_ms,
+        },
+        "models": {
+            "embedding": embedding_result["model"],
+            "generation": generation_model,
+            "judge": judge_model,
+        },
     }

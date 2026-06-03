@@ -205,12 +205,12 @@ export function App() {
     setActiveResponse(null);
   }
 
-  async function handleFeedback(rating: number, comment?: string) {
+  async function handleFeedback(rating: number, feedbackType: 'helpful' | 'needs_work', comment?: string) {
     if (!activeResponse || submittingFeedback) return;
     setSubmittingFeedback(true);
     setFeedbackStatus('');
     try {
-      await sendFeedback(activeResponse.chat_log_id, rating, comment);
+      await sendFeedback(activeResponse.chat_log_id, rating, comment, feedbackType);
       setFeedbackStatus(rating >= 4 ? 'Thanks, feedback saved.' : 'Thanks, your note was saved.');
       setFeedbackMode('closed');
       setFeedbackComment('');
@@ -388,6 +388,14 @@ export function App() {
               <strong>{activeResponse.retrieval_score.toFixed(3)}</strong>
               <em>{scoreLabel(activeResponse.retrieval_score)}</em>
             </div>
+            <div className="metricCard">
+              <span>Experiment settings</span>
+              <strong>{activeResponse.chunking_strategy.replace('_', ' ')}</strong>
+              <em>
+                top K {activeResponse.top_k ?? topK}
+                {activeResponse.latency_ms?.total ? ` | ${activeResponse.latency_ms.total} ms` : ''}
+              </em>
+            </div>
             <div className="citationList">
               {activeResponse.evidence.map((item) => (
                 <details key={item.chunk_id} open={item.label === 'C1'}>
@@ -414,7 +422,7 @@ export function App() {
               <pre className="judgeBox">{JSON.stringify(activeResponse.judge, null, 2)}</pre>
             )}
             <div className="feedbackRow">
-              <button disabled={submittingFeedback} onClick={() => handleFeedback(5)}>
+              <button disabled={submittingFeedback} onClick={() => handleFeedback(5, 'helpful')}>
                 Helpful
               </button>
               <button disabled={submittingFeedback} onClick={() => setFeedbackMode('needs_work')}>
@@ -426,7 +434,7 @@ export function App() {
                 className="feedbackForm"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  handleFeedback(2, feedbackComment.trim());
+                  handleFeedback(2, 'needs_work', feedbackComment.trim());
                 }}
               >
                 <label>

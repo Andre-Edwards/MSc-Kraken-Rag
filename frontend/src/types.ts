@@ -31,6 +31,21 @@ export interface ChatResponse {
   judge?: Record<string, unknown> | null;
   retrieval_score: number;
   refused: boolean;
+  top_k?: number;
+  run_judge?: boolean;
+  retrieved_count?: number;
+  latency_ms?: {
+    embedding?: number | null;
+    vector_query?: number | null;
+    generation?: number | null;
+    judge?: number | null;
+    total?: number | null;
+  };
+  models?: {
+    embedding?: string | null;
+    generation?: string | null;
+    judge?: string | null;
+  };
 }
 
 export interface StatusResponse {

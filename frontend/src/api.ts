@@ -67,10 +67,10 @@ export async function askQuestion(
   });
 }
 
-export async function sendFeedback(chat_log_id: number, rating: number, comment?: string) {
+export async function sendFeedback(chat_log_id: number, rating: number, comment?: string, feedback_type?: string) {
   return request('/api/chat/feedback', {
     method: 'POST',
-    body: JSON.stringify({ chat_log_id, rating, comment }),
+    body: JSON.stringify({ chat_log_id, rating, comment, feedback_type }),
   });
 }
 

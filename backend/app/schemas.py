@@ -40,5 +40,6 @@ class ChatRequest(BaseModel):
 
 class FeedbackRequest(BaseModel):
     chat_log_id: int | None = None
+    feedback_type: str | None = Field(default=None, max_length=40)
     rating: int | None = Field(default=None, ge=1, le=5)
     comment: str | None = None
