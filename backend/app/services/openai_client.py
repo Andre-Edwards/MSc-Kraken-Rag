@@ -4,7 +4,14 @@ import json
 from time import perf_counter
 from typing import Any
 
-from openai import OpenAI
+try:
+    import truststore
+
+    truststore.inject_into_ssl()
+except Exception:
+    pass
+
+from openai import APIConnectionError, AuthenticationError, OpenAI
 
 from app.core.config import settings
 
@@ -15,15 +22,26 @@ class OpenAIService:
             raise RuntimeError("OPENAI_API_KEY is not set. Add it to backend/.env first.")
         self.client = OpenAI(api_key=settings.openai_api_key)
 
+    @staticmethod
+    def _handle_openai_error(exc: Exception) -> None:
+        if isinstance(exc, AuthenticationError):
+            raise RuntimeError("OpenAI rejected the API key. Update OPENAI_API_KEY in backend/.env and restart the backend.") from exc
+        if isinstance(exc, APIConnectionError):
+            raise RuntimeError("Could not connect to OpenAI. Check your network connection and local certificate settings.") from exc
+        raise exc
+
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         return self.embed_texts_with_metadata(texts)["embeddings"]
 
     def embed_texts_with_metadata(self, texts: list[str]) -> dict[str, Any]:
         start = perf_counter()
-        response = self.client.embeddings.create(
-            model=settings.openai_embedding_model,
-            input=texts,
-        )
+        try:
+            response = self.client.embeddings.create(
+                model=settings.openai_embedding_model,
+                input=texts,
+            )
+        except Exception as exc:
+            self._handle_openai_error(exc)
         return {
             "embeddings": [item.embedding for item in response.data],
             "model": getattr(response, "model", settings.openai_embedding_model),
@@ -40,12 +58,15 @@ class OpenAIService:
         temperature: float = 0.1,
     ) -> dict[str, Any]:
         start = perf_counter()
-        response = self.client.chat.completions.create(
-            model=model or settings.openai_generation_model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=700,
-        )
+        try:
+            response = self.client.chat.completions.create(
+                model=model or settings.openai_generation_model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=700,
+            )
+        except Exception as exc:
+            self._handle_openai_error(exc)
         usage = response.usage
         return {
             "content": response.choices[0].message.content.strip(),

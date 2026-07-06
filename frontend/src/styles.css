@@ -1259,6 +1259,492 @@ textarea:focus {
   color: #bca8ff;
 }
 
+.krakenShell .userBadge {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--kraken-muted);
+}
+
+.krakenShell .userBadge span {
+  color: #d9ceff;
+}
+
+.krakenShell .suggestedQuestions button {
+  min-height: 58px;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--kraken-text);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+}
+
+.krakenShell .suggestedQuestions button:hover {
+  background: rgba(113, 50, 245, 0.28);
+}
+
+.appShell.krakenShell {
+  --left-panel-col: 0px;
+  --evidence-col: 0px;
+  grid-template-columns: var(--left-panel-col) minmax(0, 1fr) var(--evidence-col);
+  gap: 18px;
+  justify-content: stretch;
+  padding: 0 18px;
+  color: var(--kraken-text);
+  background:
+    radial-gradient(circle at 22% 86%, rgba(0, 202, 255, 0.18), transparent 32%),
+    radial-gradient(circle at 72% 26%, rgba(113, 50, 245, 0.42), transparent 34%),
+    linear-gradient(112deg, #05020a 0%, #15062b 48%, #030207 100%);
+}
+
+.appShell.krakenShell.withAdminDashboard {
+  --left-panel-col: 310px;
+}
+
+.appShell.krakenShell.withRecentChats {
+  --left-panel-col: 280px;
+}
+
+.appShell.krakenShell.withEvidence {
+  --evidence-col: 360px;
+}
+
+.krakenShell .adminDashboardPanel {
+  grid-column: 1;
+}
+
+.krakenShell .recentChatsPanel {
+  grid-column: 1;
+}
+
+.krakenShell .chatColumn {
+  grid-column: 2;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.krakenShell .evidencePanel {
+  grid-column: 3;
+}
+
+.krakenShell .sidebar,
+.krakenShell .recentChatsPanel,
+.krakenShell .evidencePanel {
+  height: calc(100vh - 48px);
+  overflow: auto;
+  margin: 24px 0;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 18px;
+  background: rgba(17, 10, 32, 0.76);
+  color: var(--kraken-text);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+}
+
+.krakenShell .sidebar {
+  border-right: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.krakenShell .evidencePanel {
+  border-left: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.krakenShell .chatHeader {
+  align-items: center;
+  min-height: 96px;
+  padding: 22px 20px;
+  border-bottom: 1px solid rgba(143, 99, 255, 0.28);
+  background: rgba(9, 3, 20, 0.72);
+  backdrop-filter: blur(18px);
+}
+
+.krakenShell .conversation {
+  padding: 28px max(28px, calc((100vw - 900px) / 2)) 18px;
+  gap: 18px;
+}
+
+.appShell.withAdminDashboard .conversation,
+.appShell.withRecentChats .conversation,
+.appShell.withEvidence .conversation {
+  padding-left: 28px;
+  padding-right: 28px;
+}
+
+.krakenShell .message {
+  max-width: min(720px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: var(--kraken-panel);
+  color: var(--kraken-text);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.22);
+}
+
+.krakenShell .message.assistant {
+  max-width: min(780px, 100%);
+  align-items: flex-start;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.krakenShell .message.assistant .messageBody {
+  width: fit-content;
+  max-width: min(720px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 16px;
+  background: var(--kraken-panel);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.22);
+}
+
+.krakenShell .message.assistant.continuationMessage {
+  margin-left: 46px;
+}
+
+.krakenShell .message.user {
+  max-width: min(420px, 82%);
+  border-color: rgba(113, 50, 245, 0.68);
+  background: linear-gradient(135deg, #7132f5, #975cff);
+  color: #fff;
+}
+
+.krakenShell .assistantAvatar {
+  background: linear-gradient(135deg, var(--kraken-purple), #00b8d9);
+  box-shadow: 0 10px 26px rgba(113, 50, 245, 0.32);
+}
+
+.krakenShell .messageLabel {
+  color: #d9ceff;
+}
+
+.krakenShell .message.user .messageLabel {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.krakenShell .welcomeMessage {
+  max-width: 460px;
+}
+
+.krakenShell .welcomeMessage .messageBody {
+  max-width: 460px;
+}
+
+.krakenShell .promptMessage {
+  max-width: 340px;
+}
+
+.krakenShell .promptMessage .messageBody {
+  max-width: 340px;
+}
+
+.krakenShell .typingMessage {
+  min-width: 320px;
+}
+
+.krakenShell .typingMessage.continuationMessage {
+  margin-left: 46px;
+}
+
+.krakenShell .typingDots span {
+  background: #cdbdff;
+}
+
+.krakenShell .askBar {
+  position: relative;
+  display: block;
+  width: min(880px, calc(100% - 44px));
+  margin: 0 auto;
+  padding: 18px 0 10px;
+  border-top: 0;
+}
+
+.krakenShell .askBar input {
+  width: 100%;
+  min-height: 62px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 82px 0 24px;
+  color: #1c1630;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.22);
+}
+
+.krakenShell .askBar input::placeholder {
+  color: #a2a0ac;
+}
+
+.krakenShell .askBar .primaryButton {
+  position: absolute;
+  top: 27px;
+  right: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0;
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  box-shadow: 0 16px 38px rgba(113, 50, 245, 0.32);
+}
+
+.krakenShell .chatDisclaimer {
+  color: rgba(247, 242, 255, 0.55);
+}
+
+.krakenShell .chatDisclaimer a {
+  color: #bca8ff;
+}
+
+.krakenShell .recentHeader,
+.krakenShell .metricCard,
+.krakenShell details,
+.krakenShell .feedbackForm {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.krakenShell .recentHeader {
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 0;
+  background: transparent;
+}
+
+.krakenShell .recentHeader h2,
+.krakenShell .panelHeader h2,
+.krakenShell .sectionTitle,
+.krakenShell .metricCard strong,
+.krakenShell summary strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .recentChatItem {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.krakenShell .recentChatItem:hover,
+.krakenShell .recentChatItem.active {
+  border-color: rgba(143, 99, 255, 0.62);
+  background: rgba(113, 50, 245, 0.26);
+}
+
+.krakenShell .recentChatOpen em,
+.krakenShell .muted,
+.krakenShell .citationSource,
+.krakenShell .metricCard span,
+.krakenShell .metricCard em,
+.krakenShell .productLockup span,
+.krakenShell .rangeLabel,
+.krakenShell .switchRow,
+.krakenShell .feedbackForm label {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .historyActionButton,
+.krakenShell .historyIconButton,
+.krakenShell .iconButton,
+.krakenShell .feedbackRow button,
+.krakenShell .feedbackActions button,
+.krakenShell .inlineFeedback > button,
+.krakenShell .feedbackForm.compact button {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--kraken-text);
+}
+
+.krakenShell .historyActionButton:hover,
+.krakenShell .historyIconButton:hover,
+.krakenShell .iconButton:hover,
+.krakenShell .feedbackRow button:hover,
+.krakenShell .feedbackActions button:hover {
+  border-color: rgba(143, 99, 255, 0.62);
+  background: rgba(113, 50, 245, 0.26);
+  color: var(--kraken-text);
+}
+
+.krakenShell .secondaryButton,
+.krakenShell .feedbackActions button[type="submit"] {
+  border-color: rgba(143, 99, 255, 0.45);
+  background: linear-gradient(135deg, rgba(113, 50, 245, 0.9), rgba(143, 99, 255, 0.9));
+  color: #fff;
+}
+
+.krakenShell .notice {
+  border-color: rgba(143, 99, 255, 0.3);
+  background: rgba(113, 50, 245, 0.18);
+  color: var(--kraken-text);
+}
+
+.krakenShell .statusPill.ok {
+  color: #cbffe8;
+  background: rgba(0, 167, 111, 0.16);
+  border-color: rgba(68, 224, 149, 0.38);
+}
+
+.krakenShell .statusPill.warn {
+  color: #ffe1a6;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.34);
+}
+
+.krakenShell .segmented {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.krakenShell .segmented button {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .segmented button.selected {
+  color: #fff;
+  background: rgba(113, 50, 245, 0.55);
+  box-shadow: 0 10px 28px rgba(113, 50, 245, 0.24);
+}
+
+.krakenShell .uploadDrop {
+  border-color: rgba(143, 99, 255, 0.5);
+  background: rgba(113, 50, 245, 0.18);
+  color: var(--kraken-text);
+}
+
+.docRow {
+  color: inherit;
+  text-decoration: none;
+}
+
+.krakenShell .docRow {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.krakenShell .docRow:hover {
+  border-color: rgba(143, 99, 255, 0.54);
+  background: rgba(113, 50, 245, 0.22);
+}
+
+.docDownloadIcon {
+  opacity: 0.75;
+}
+
+.krakenShell .docRow em {
+  grid-column: 2;
+  color: var(--kraken-muted);
+}
+
+.showMoreDocsButton {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.showMoreDocsButton:hover {
+  border-color: rgba(143, 99, 255, 0.62);
+  background: rgba(113, 50, 245, 0.26);
+}
+
+.smallMark {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+.panelHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panelCollapseButton {
+  width: 34px;
+  height: 34px;
+}
+
+.confidencePill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border: 1px solid;
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.confidencePill.strong {
+  color: #cbffe8;
+  background: rgba(0, 167, 111, 0.17);
+  border-color: rgba(68, 224, 149, 0.42);
+}
+
+.confidencePill.okay {
+  color: #ffe8a8;
+  background: rgba(245, 158, 11, 0.17);
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
+.confidencePill.low {
+  color: #ffc7c7;
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.confidencePill.unknown {
+  color: var(--kraken-muted);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.answerMeta .confidencePill {
+  font-size: 12px;
+}
+
+.krakenShell .answerMeta span:not(.confidencePill) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-muted);
+}
+
+.krakenShell .compactSources {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.krakenShell .compactSources a,
+.krakenShell .documentLink,
+.krakenShell .feedbackStatus {
+  color: #cdbdff;
+}
+
+.krakenShell summary span {
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+}
+
+.krakenShell .chunkText {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
 .panelHeader {
   justify-content: space-between;
   margin-bottom: 16px;
@@ -1548,5 +2034,62 @@ summary strong {
 
   .headerActions {
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 1280px) {
+  .appShell.krakenShell {
+    grid-template-columns: var(--left-panel-col) minmax(420px, 1fr) var(--evidence-col);
+    overflow-x: auto;
+  }
+
+  .appShell.krakenShell.withAdminDashboard {
+    --left-panel-col: 290px;
+  }
+
+  .appShell.krakenShell.withRecentChats {
+    --left-panel-col: 260px;
+  }
+
+  .appShell.krakenShell.withEvidence {
+    --evidence-col: 330px;
+  }
+}
+
+@media (max-width: 900px) {
+  .appShell.krakenShell {
+    display: block;
+    overflow-x: hidden;
+    padding: 0;
+  }
+
+  .krakenShell .sidebar,
+  .krakenShell .recentChatsPanel,
+  .krakenShell .evidencePanel,
+  .krakenShell .chatColumn {
+    width: auto;
+    height: auto;
+    margin: 14px 18px;
+  }
+
+  .krakenShell .chatColumn {
+    min-height: 100vh;
+    margin-top: 0;
+  }
+
+  .krakenShell .chatHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    margin: 0 -18px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .krakenShell .conversation {
+    padding: 18px 0;
+  }
+
+  .krakenShell .askBar {
+    width: 100%;
   }
 }

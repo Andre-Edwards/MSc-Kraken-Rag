@@ -61,6 +61,7 @@ export interface ChatHistoryItem {
   answer: string;
   chunking_strategy: Strategy;
   citations: Citation[];
+  evidence?: Evidence[];
   retrieval_score: number;
   refused: boolean;
   top_k?: number;

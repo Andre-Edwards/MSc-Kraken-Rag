@@ -47,7 +47,7 @@ def history(user: dict = Depends(get_current_user)) -> dict:
     with get_connection() as conn:
         rows = conn.execute(
             """
-            SELECT id, question, answer, chunking_strategy, citations_json,
+            SELECT id, question, answer, chunking_strategy, citations_json, evidence_json,
                    retrieval_score, refused, top_k, run_judge, retrieved_count,
                    embedding_model, generation_model, judge_model,
                    embedding_latency_ms, vector_query_latency_ms,
@@ -64,6 +64,7 @@ def history(user: dict = Depends(get_current_user)) -> dict:
     for row in rows:
         item = dict(row)
         item["citations"] = _decode_json(item.pop("citations_json"))
+        item["evidence"] = _decode_json(item.pop("evidence_json"))
         items.append(item)
     return {"items": items}
 

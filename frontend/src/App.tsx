@@ -2,9 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Database,
+  Download,
   FileText,
+  LayoutDashboard,
   Loader2,
   LogOut,
   MoreVertical,
@@ -60,6 +64,27 @@ function scoreLabel(score?: number) {
   return 'weak match';
 }
 
+function scoreLevel(score?: number) {
+  if (score === undefined) return 'unknown';
+  if (score >= 0.72) return 'strong';
+  if (score >= 0.45) return 'okay';
+  return 'low';
+}
+
+function scorePercent(score?: number) {
+  if (score === undefined) return 'N/A';
+  return `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
+}
+
+function ConfidencePill({ score }: { score?: number }) {
+  const level = scoreLevel(score);
+  return (
+    <span className={`confidencePill ${level}`}>
+      Confidence {scorePercent(score)}
+    </span>
+  );
+}
+
 function bytesToKb(bytes: number) {
   return `${Math.round(bytes / 1024).toLocaleString()} KB`;
 }
@@ -80,7 +105,7 @@ function historyItemToResponse(item: ChatHistoryItem): ChatResponse {
     answer: item.answer,
     chunking_strategy: item.chunking_strategy,
     citations: item.citations,
-    evidence: [],
+    evidence: item.evidence ?? [],
     judge: null,
     retrieval_score: item.retrieval_score,
     refused: item.refused,
@@ -248,6 +273,9 @@ export function App() {
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [showUsagePolicy, setShowUsagePolicy] = useState(false);
   const [showRecentChatsPanel, setShowRecentChatsPanel] = useState(false);
+  const [showAdminDashboardPanel, setShowAdminDashboardPanel] = useState(false);
+  const [showEvidencePanel, setShowEvidencePanel] = useState(true);
+  const [showAllDocuments, setShowAllDocuments] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const indexed = useMemo(() => {
@@ -256,7 +284,10 @@ export function App() {
   }, [status]);
 
   const isAdmin = user?.role === 'admin';
-  const showRecentChats = !isAdmin && showRecentChatsPanel;
+  const showRecentChats = showRecentChatsPanel;
+  const showAdminDashboard = isAdmin && showAdminDashboardPanel;
+  const showEvidence = showEvidencePanel;
+  const visibleDocuments = showAllDocuments ? documents : documents.slice(0, 7);
 
   async function refreshAdminData() {
     const [statusResult, docsResult] = await Promise.all([getStatus(), getDocuments()]);
@@ -271,6 +302,7 @@ export function App() {
 
   async function openRecentChatsPanel() {
     setShowUserMenu(false);
+    setShowAdminDashboardPanel(false);
     setShowRecentChatsPanel(true);
     await refreshRecentChats();
   }
@@ -297,6 +329,7 @@ export function App() {
       try {
         const current = await me();
         setUser(current);
+        setShowAdminDashboardPanel(current.role === 'admin');
         await loadRetrievalSettings();
         if (current.role === 'admin') {
           await refreshAdminData();
@@ -320,6 +353,8 @@ export function App() {
 
   async function handleLogin(nextUser: User) {
     setUser(nextUser);
+    setShowAdminDashboardPanel(nextUser.role === 'admin');
+    setShowEvidencePanel(true);
     await loadRetrievalSettings();
     if (nextUser.role === 'admin') {
       await refreshAdminData();
@@ -384,6 +419,7 @@ export function App() {
       const response = await askQuestion(trimmed);
       setActiveResponse(response);
       setActiveHistoryId(response.chat_log_id);
+      setShowEvidencePanel(true);
       setConversation((items) => [
         ...items,
         { id: crypto.randomUUID(), role: 'assistant', text: response.answer, response },
@@ -413,6 +449,9 @@ export function App() {
     setActiveHistoryId(null);
     setActiveResponse(null);
     setShowRecentChatsPanel(false);
+    setShowAdminDashboardPanel(false);
+    setShowEvidencePanel(true);
+    setShowAllDocuments(false);
     setShowUserMenu(false);
   }
 
@@ -424,6 +463,7 @@ export function App() {
     setFeedbackMode('closed');
     setFeedbackComment('');
     setFeedbackStatus('');
+    setShowEvidencePanel(true);
   }
 
   function handleNewChat() {
@@ -436,6 +476,7 @@ export function App() {
     const response = historyItemToResponse(item);
     setActiveResponse(response);
     setActiveHistoryId(item.id);
+    setShowEvidencePanel(true);
     setConversation([
       { id: `history-question-${item.id}`, role: 'user', text: item.question },
       { id: `history-answer-${item.id}`, role: 'assistant', text: item.answer, response },
@@ -485,22 +526,24 @@ export function App() {
   }
 
   return (
-    <main className={`appShell ${isAdmin ? 'adminShell' : 'userShell'} ${showRecentChats ? 'withRecentChats' : ''}`}>
+    <main
+      className={`appShell krakenShell ${isAdmin ? 'adminShell' : 'userShell'} ${
+        showAdminDashboard ? 'withAdminDashboard' : ''
+      } ${showRecentChats ? 'withRecentChats' : ''} ${showEvidence ? 'withEvidence' : ''}`}
+    >
       {showUsagePolicy && <UsagePolicyModal onClose={() => setShowUsagePolicy(false)} />}
-      {isAdmin && (
-      <aside className="sidebar">
+      {showAdminDashboard && (
+      <aside className="sidebar adminDashboardPanel">
         <div className="sidebarTop">
           <div className="productLockup">
-            <div className="brandMark small">
-              <ShieldCheck size={21} />
-            </div>
+            <div className="krakenMark smallMark">K</div>
             <div>
-              <strong>Kraken RAG</strong>
-              <span>Policy assistant</span>
+              <strong>Admin dashboard</strong>
+              <span>Corpus and retrieval setup</span>
             </div>
           </div>
-          <button className="iconButton" onClick={logout} title="Sign out">
-            <LogOut size={18} />
+          <button className="iconButton panelCollapseButton" onClick={() => setShowAdminDashboardPanel(false)} title="Hide admin dashboard">
+            <ChevronLeft size={18} />
           </button>
         </div>
 
@@ -589,14 +632,24 @@ export function App() {
             />
             {uploading ? 'Uploading...' : 'Upload PDF documents'}
           </label>
-          {documents.slice(0, 7).map((doc) => (
-            <div className="docRow" key={doc.file_name}>
+          {visibleDocuments.map((doc) => (
+            <a
+              className="docRow"
+              key={doc.file_name}
+              href={getDocumentUrl(doc.file_name)}
+              download={doc.file_name}
+            >
               <FileText size={15} />
               <span>{doc.file_name}</span>
+              <Download size={14} className="docDownloadIcon" />
               <em>{bytesToKb(doc.bytes)}</em>
-            </div>
+            </a>
           ))}
-          {documents.length > 7 && <p className="muted">+ {documents.length - 7} more documents</p>}
+          {documents.length > 7 && (
+            <button className="showMoreDocsButton" onClick={() => setShowAllDocuments((open) => !open)}>
+              {showAllDocuments ? 'Show fewer documents' : `+ ${documents.length - 7} more documents`}
+            </button>
+          )}
         </section>
       </aside>
       )}
@@ -608,6 +661,9 @@ export function App() {
               <h2>Recent chats</h2>
             </div>
             <div className="recentActions">
+              <button className="historyIconButton" onClick={() => setShowRecentChatsPanel(false)} title="Hide recent chats">
+                <ChevronLeft size={15} />
+              </button>
               <button className="historyActionButton" onClick={refreshRecentChats} title="Refresh recent chats">
                 <RefreshCw size={15} />
                 Refresh
@@ -645,54 +701,58 @@ export function App() {
 
       <section className="chatColumn">
         <header className="chatHeader">
-          {isAdmin ? (
+          <div className="krakenLockup">
+            <div className="krakenMark">K</div>
             <div>
-              <p className="eyebrow">Citation-grounded compliance search</p>
-              <h1>Ask questions over Kraken policy documents</h1>
+              <strong>Kraken Policy Assistant</strong>
+              <span>{isAdmin ? 'Admin workspace' : 'Academic MVP'}</span>
             </div>
-          ) : (
-            <div className="krakenLockup">
-              <div className="krakenMark">K</div>
-              <div>
-                <strong>Kraken Policy Assistant</strong>
-                <span>Academic MVP</span>
-              </div>
-            </div>
-          )}
+          </div>
           <div className="headerActions">
             <div className="userBadge">
               <CheckCircle2 size={16} />
               {user.email}
               {isAdmin && <span>Admin</span>}
             </div>
-            {!isAdmin && (
-              <div className="userMenu">
-                <button
-                  className="menuTrigger"
-                  onClick={() => setShowUserMenu((open) => !open)}
-                  aria-haspopup="menu"
-                  aria-expanded={showUserMenu}
-                >
-                  <MoreVertical size={18} />
-                </button>
-                {showUserMenu && (
-                  <div className="menuContent" role="menu">
-                    <button onClick={handleNewChat} role="menuitem">
-                      <Plus size={16} />
-                      New chat
+            <div className="userMenu">
+              <button
+                className="menuTrigger"
+                onClick={() => setShowUserMenu((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={showUserMenu}
+              >
+                <MoreVertical size={18} />
+              </button>
+              {showUserMenu && (
+                <div className="menuContent" role="menu">
+                  <button onClick={handleNewChat} role="menuitem">
+                    <Plus size={16} />
+                    New chat
+                  </button>
+                  <button onClick={openRecentChatsPanel} role="menuitem">
+                    <MessageSquareText size={16} />
+                    Recent chats
+                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => {
+                        setShowAdminDashboardPanel(true);
+                        setShowRecentChatsPanel(false);
+                        setShowUserMenu(false);
+                      }}
+                      role="menuitem"
+                    >
+                      <LayoutDashboard size={16} />
+                      Admin dashboard
                     </button>
-                    <button onClick={openRecentChatsPanel} role="menuitem">
-                      <MessageSquareText size={16} />
-                      Recent chats
-                    </button>
-                    <button onClick={logout} role="menuitem">
-                      <LogOut size={16} />
-                      Sign out
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+                  )}
+                  <button onClick={logout} role="menuitem">
+                    <LogOut size={16} />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -738,16 +798,22 @@ export function App() {
             <article
               className={`message ${item.role} ${item.role === 'assistant' && !showAssistantAvatar ? 'continuationMessage' : ''}`}
               key={item.id}
-              onClick={() => item.response && setActiveResponse(item.response)}
+              onClick={() => {
+                if (item.response) {
+                  setActiveResponse(item.response);
+                  setShowEvidencePanel(true);
+                }
+              }}
             >
               {showAssistantAvatar && <AssistantAvatar />}
               <div className="messageBody">
               <div className="messageLabel">{item.role === 'user' ? 'You' : 'Kraken Policy Assistant'}</div>
               <p>{item.text}</p>
-              {item.response && isAdmin && (
+              {item.response && (
                 <div className="answerMeta">
-                  <span>{item.response.chunking_strategy.replace('_', ' ')}</span>
-                  <span>{scoreLabel(item.response.retrieval_score)}</span>
+                  <ConfidencePill score={item.response.retrieval_score} />
+                  {isAdmin && <span>{item.response.chunking_strategy.replace('_', ' ')}</span>}
+                  {isAdmin && <span>{scoreLabel(item.response.retrieval_score)}</span>}
                   {item.response.refused && <span className="warningText">refused</span>}
                 </div>
               )}
@@ -854,19 +920,25 @@ export function App() {
         )}
       </section>
 
-      {isAdmin && (
+      {showEvidence && (
       <aside className="evidencePanel">
         <div className="panelHeader">
           <h2>Evidence</h2>
-          {activeResponse?.refused ? <AlertCircle size={18} /> : <ShieldCheck size={18} />}
+          <div className="panelHeaderActions">
+            {activeResponse?.refused ? <AlertCircle size={18} /> : <ShieldCheck size={18} />}
+            <button className="iconButton panelCollapseButton" onClick={() => setShowEvidencePanel(false)} title="Hide evidence">
+              <ChevronRight size={18} />
+            </button>
+          </div>
         </div>
         {!activeResponse && <p className="muted">Select an answer to inspect citations and retrieved chunks.</p>}
         {activeResponse && (
           <>
             <div className="metricCard">
-              <span>Best retrieval score</span>
-              <strong>{activeResponse.retrieval_score.toFixed(3)}</strong>
+              <span>Confidence score</span>
+              <strong>{scorePercent(activeResponse.retrieval_score)}</strong>
               <em>{scoreLabel(activeResponse.retrieval_score)}</em>
+              <ConfidencePill score={activeResponse.retrieval_score} />
             </div>
             <div className="metricCard">
               <span>Experiment settings</span>
@@ -877,7 +949,7 @@ export function App() {
               </em>
             </div>
             <div className="citationList">
-              {activeResponse.evidence.map((item) => (
+              {activeResponse.evidence.length > 0 ? activeResponse.evidence.map((item) => (
                 <details key={item.chunk_id} open={item.label === 'C1'}>
                   <summary>
                     <span>{item.label}</span>
@@ -896,20 +968,41 @@ export function App() {
                   </a>
                   <p className="chunkText">{item.text}</p>
                 </details>
+              )) : activeResponse.citations.map((item) => (
+                <details key={item.chunk_id} open={item.label === 'C1'}>
+                  <summary>
+                    <span>{item.label}</span>
+                    <strong>{item.section_title}</strong>
+                  </summary>
+                  <p className="citationSource">
+                    {item.file_name}, pages {item.page_start}-{item.page_end}
+                  </p>
+                  <a
+                    className="documentLink"
+                    href={getDocumentUrl(item.file_name, item.page_start)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open PDF at page {item.page_start}
+                  </a>
+                  <p className="chunkText muted">Excerpt was not stored for this older chat history item.</p>
+                </details>
               ))}
             </div>
-            {activeResponse.judge && (
+            {isAdmin && activeResponse.judge && (
               <pre className="judgeBox">{JSON.stringify(activeResponse.judge, null, 2)}</pre>
             )}
-            <div className="feedbackRow">
-              <button disabled={submittingFeedback} onClick={() => handleFeedback(5, 'helpful')}>
-                Helpful
-              </button>
-              <button disabled={submittingFeedback} onClick={() => setFeedbackMode('needs_work')}>
-                Needs work
-              </button>
-            </div>
-            {feedbackMode === 'needs_work' && (
+            {isAdmin && (
+              <div className="feedbackRow">
+                <button disabled={submittingFeedback} onClick={() => handleFeedback(5, 'helpful')}>
+                  Helpful
+                </button>
+                <button disabled={submittingFeedback} onClick={() => setFeedbackMode('needs_work')}>
+                  Needs work
+                </button>
+              </div>
+            )}
+            {isAdmin && feedbackMode === 'needs_work' && (
               <form
                 className="feedbackForm"
                 onSubmit={(event) => {
