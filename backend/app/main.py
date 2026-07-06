@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, chat, documents, ingest
+from app.api import auth, chat, documents, ingest, settings as settings_api
 from app.core.config import settings
 from app.core.database import init_db, seed_demo_user
 
@@ -37,3 +37,4 @@ app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(ingest.router, prefix="/api/ingest", tags=["ingest"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
+app.include_router(settings_api.router, prefix="/api/settings", tags=["settings"])

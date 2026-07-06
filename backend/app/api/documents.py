@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from app.api.deps import get_current_user
+from app.api.deps import require_admin
 from app.core.config import settings
 from app.services.vector_store import VectorStore
 
@@ -37,7 +37,7 @@ def get_document_file(file_name: str) -> FileResponse:
 
 
 @router.get("")
-def list_documents(_: dict = Depends(get_current_user)) -> dict:
+def list_documents(_: dict = Depends(require_admin)) -> dict:
     pdf_dir = settings.resolve_pdf_dir()
     documents = []
     if pdf_dir.exists():
@@ -47,7 +47,7 @@ def list_documents(_: dict = Depends(get_current_user)) -> dict:
 
 
 @router.get("/status")
-def status(_: dict = Depends(get_current_user)) -> dict:
+def status(_: dict = Depends(require_admin)) -> dict:
     pdf_dir = settings.resolve_pdf_dir()
     vector_store = VectorStore()
     counts = {}
@@ -62,3 +62,29 @@ def status(_: dict = Depends(get_current_user)) -> dict:
         "openai_key_configured": bool(settings.openai_api_key),
         "index_counts": counts,
     }
+
+
+@router.post("/upload")
+async def upload_documents(
+    files: list[UploadFile] = File(...),
+    _: dict = Depends(require_admin),
+) -> dict:
+    pdf_dir = settings.resolve_pdf_dir()
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+
+    uploaded = []
+    for file in files:
+        file_name = Path(file.filename or "").name
+        if not file_name:
+            raise HTTPException(status_code=400, detail="Uploaded file is missing a name")
+        if file_name.lower().endswith(".pdf") is False:
+            raise HTTPException(status_code=400, detail=f"{file_name} is not a PDF")
+
+        destination = pdf_dir / file_name
+        content = await file.read()
+        if not content.startswith(b"%PDF"):
+            raise HTTPException(status_code=400, detail=f"{file_name} does not look like a valid PDF")
+        destination.write_bytes(content)
+        uploaded.append({"file_name": file_name, "bytes": len(content)})
+
+    return {"ok": True, "uploaded": uploaded, "pdf_dir": str(pdf_dir)}

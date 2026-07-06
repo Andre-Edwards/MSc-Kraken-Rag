@@ -38,6 +38,12 @@ class ChatRequest(BaseModel):
     run_judge: bool = False
 
 
+class RetrievalSettings(BaseModel):
+    chunking_strategy: str = "structure_aware"
+    top_k: int = Field(default=5, ge=1, le=10)
+    run_judge: bool = False
+
+
 class FeedbackRequest(BaseModel):
     chat_log_id: int | None = None
     feedback_type: str | None = Field(default=None, max_length=40)

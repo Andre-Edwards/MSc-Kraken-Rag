@@ -4,6 +4,13 @@ export interface User {
   id: number;
   email: string;
   full_name?: string;
+  role: 'admin' | 'user';
+}
+
+export interface RetrievalSettings {
+  chunking_strategy: Strategy;
+  top_k: number;
+  run_judge: boolean;
 }
 
 export interface Citation {
@@ -46,6 +53,28 @@ export interface ChatResponse {
     generation?: string | null;
     judge?: string | null;
   };
+}
+
+export interface ChatHistoryItem {
+  id: number;
+  question: string;
+  answer: string;
+  chunking_strategy: Strategy;
+  citations: Citation[];
+  retrieval_score: number;
+  refused: boolean;
+  top_k?: number;
+  run_judge?: boolean;
+  retrieved_count?: number;
+  embedding_model?: string | null;
+  generation_model?: string | null;
+  judge_model?: string | null;
+  embedding_latency_ms?: number | null;
+  vector_query_latency_ms?: number | null;
+  generation_latency_ms?: number | null;
+  judge_latency_ms?: number | null;
+  total_latency_ms?: number | null;
+  created_at: string;
 }
 
 export interface StatusResponse {

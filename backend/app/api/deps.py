@@ -33,9 +33,18 @@ def get_current_user(
 
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id, email, full_name, created_at FROM users WHERE id = ?",
+            "SELECT id, email, full_name, role, created_at FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="User no longer exists")
     return dict(row)
+
+
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin account required",
+        )
+    return user

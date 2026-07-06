@@ -11,6 +11,14 @@
   --surface: #ffffff;
   --surface-soft: #f7f9fc;
   --page: #f0f2f5;
+  --kraken-purple: #7132f5;
+  --kraken-purple-soft: #8f63ff;
+  --kraken-bg: #08040f;
+  --kraken-bg-2: #170a2d;
+  --kraken-panel: rgba(36, 27, 58, 0.86);
+  --kraken-panel-soft: rgba(64, 52, 86, 0.78);
+  --kraken-text: #f7f2ff;
+  --kraken-muted: #b9add3;
   font-family:
     "Segoe UI Variable", Inter, "Helvetica Neue", Arial, ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -47,19 +55,67 @@ button {
   display: grid;
   place-items: center;
   padding: 24px;
+}
+
+.boot {
   background:
     radial-gradient(circle at 18% 14%, rgba(8, 102, 255, 0.15), transparent 34%),
     radial-gradient(circle at 82% 86%, rgba(93, 135, 255, 0.14), transparent 38%),
     var(--page);
 }
 
+.loginShell {
+  color: var(--kraken-text);
+  background:
+    radial-gradient(circle at 18% 82%, rgba(0, 184, 217, 0.14), transparent 30%),
+    radial-gradient(circle at 70% 28%, rgba(113, 50, 245, 0.38), transparent 34%),
+    linear-gradient(112deg, #05020a 0%, #170a2d 52%, #030207 100%);
+}
+
 .loginPanel {
-  width: min(430px, 100%);
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 32px;
-  box-shadow: 0 24px 70px rgba(28, 30, 33, 0.12);
+  width: min(460px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  padding: 34px;
+  background: rgba(17, 10, 32, 0.82);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(20px);
+}
+
+.loginBrand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 28px;
+}
+
+.loginBrandMark {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  color: white;
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  box-shadow: 0 18px 42px rgba(113, 50, 245, 0.38);
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.loginBrand strong {
+  display: block;
+  color: var(--kraken-text);
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+.loginBrand span {
+  display: block;
+  margin-top: 3px;
+  color: var(--kraken-muted);
+  font-size: 13px;
+  font-weight: 750;
 }
 
 .brandMark {
@@ -78,13 +134,15 @@ button {
 }
 
 .loginPanel h1 {
-  margin: 18px 0 8px;
-  font-size: 30px;
+  margin: 0 0 8px;
+  color: var(--kraken-text);
+  font-size: 34px;
+  letter-spacing: -0.03em;
 }
 
 .loginPanel p {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--kraken-muted);
   line-height: 1.5;
 }
 
@@ -97,9 +155,41 @@ button {
 .loginForm label {
   display: grid;
   gap: 8px;
-  color: var(--ink-soft);
-  font-weight: 650;
+  color: var(--kraken-muted);
+  font-weight: 750;
   font-size: 14px;
+}
+
+.loginForm input {
+  min-height: 52px;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.loginForm input:focus {
+  outline: 3px solid rgba(113, 50, 245, 0.26);
+  border-color: rgba(143, 99, 255, 0.72);
+}
+
+.loginForm .formError {
+  border-color: rgba(255, 128, 128, 0.28);
+  background: rgba(116, 30, 30, 0.3);
+  color: #ffd1d1;
+}
+
+.loginForm .primaryButton {
+  min-height: 54px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  box-shadow: 0 18px 42px rgba(113, 50, 245, 0.32);
+  font-size: 16px;
+}
+
+.loginForm .primaryButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 22px 52px rgba(113, 50, 245, 0.4);
 }
 
 input {
@@ -179,6 +269,195 @@ textarea:focus {
   display: grid;
   grid-template-columns: 310px minmax(0, 1fr) 390px;
   background: var(--page);
+}
+
+.appShell.userShell {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  color: var(--kraken-text);
+  background:
+    radial-gradient(circle at 22% 86%, rgba(0, 202, 255, 0.18), transparent 32%),
+    radial-gradient(circle at 72% 26%, rgba(113, 50, 245, 0.42), transparent 34%),
+    linear-gradient(112deg, #05020a 0%, #15062b 48%, #030207 100%);
+}
+
+.appShell.userShell.withRecentChats {
+  grid-template-columns: 280px minmax(0, 920px);
+  gap: 18px;
+  justify-content: center;
+  padding: 0 18px;
+}
+
+.userShell .chatColumn {
+  position: relative;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1180px;
+  background: transparent;
+  border: 0;
+}
+
+.userShell:not(.withRecentChats) .chatColumn {
+  max-width: none;
+}
+
+.recentChatsPanel {
+  height: 100vh;
+  overflow: auto;
+  padding: 24px 0;
+}
+
+.recentHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.userShell .recentHeader {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+}
+
+.recentHeader h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.recentActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.historyActionButton,
+.historyIconButton {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.historyIconButton {
+  width: 34px;
+  padding: 0;
+}
+
+.userShell .historyActionButton,
+.userShell .historyIconButton {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--kraken-text);
+}
+
+.historyActionButton:hover,
+.historyIconButton:hover {
+  border-color: #9ebcff;
+  color: var(--meta-blue);
+}
+
+.userShell .historyActionButton:hover,
+.userShell .historyIconButton:hover {
+  border-color: rgba(143, 99, 255, 0.62);
+  background: rgba(113, 50, 245, 0.26);
+  color: var(--kraken-text);
+}
+
+.historyIconButton.danger:hover {
+  border-color: rgba(255, 128, 128, 0.45);
+  color: #ffb3b3;
+}
+
+.userShell .recentHeader h2 {
+  color: var(--kraken-text);
+}
+
+.recentChatList {
+  display: grid;
+  gap: 8px;
+}
+
+.recentChatItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink);
+  padding: 12px;
+  text-align: left;
+}
+
+.recentChatOpen {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.userShell .recentChatItem {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.recentChatItem:hover,
+.recentChatItem.active {
+  border-color: #9ebcff;
+  background: var(--meta-blue-softer);
+}
+
+.userShell .recentChatItem:hover,
+.userShell .recentChatItem.active {
+  border-color: rgba(143, 99, 255, 0.62);
+  background: rgba(113, 50, 245, 0.26);
+}
+
+.recentChatOpen span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  font-weight: 750;
+}
+
+.recentChatOpen em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.userShell .recentChatOpen em {
+  color: var(--kraken-muted);
+}
+
+.recentEmpty {
+  margin: 0;
+  padding: 12px;
+  color: var(--kraken-muted);
+  font-size: 13px;
 }
 
 .sidebar,
@@ -363,9 +642,27 @@ textarea:focus {
   font-style: normal;
 }
 
+.uploadDrop {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  margin-bottom: 12px;
+  border: 1px dashed #9ebcff;
+  border-radius: 8px;
+  background: var(--meta-blue-softer);
+  color: var(--meta-blue-dark);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.uploadDrop input {
+  display: none;
+}
+
 .chatColumn {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   min-width: 0;
   height: 100vh;
 }
@@ -377,6 +674,15 @@ textarea:focus {
   gap: 20px;
   padding: 26px 32px 18px;
   border-bottom: 1px solid var(--line);
+}
+
+.userShell .chatHeader {
+  align-items: center;
+  min-height: 96px;
+  padding: 22px 38px;
+  border-bottom: 1px solid rgba(143, 99, 255, 0.28);
+  background: rgba(9, 3, 20, 0.72);
+  backdrop-filter: blur(18px);
 }
 
 .eyebrow {
@@ -393,6 +699,123 @@ textarea:focus {
   font-size: 29px;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.userMenu {
+  position: relative;
+}
+
+.menuTrigger {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.menuTrigger:hover {
+  background: rgba(113, 50, 245, 0.28);
+  border-color: rgba(143, 99, 255, 0.46);
+}
+
+.menuContent {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 10;
+  width: 190px;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(17, 10, 32, 0.96);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(16px);
+}
+
+.menuContent button {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kraken-text);
+  padding: 0 10px;
+  text-align: left;
+  font-weight: 750;
+}
+
+.menuContent button:hover {
+  background: rgba(113, 50, 245, 0.26);
+}
+
+.ghostButton {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.userShell .ghostButton {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.userShell .ghostButton:hover {
+  background: rgba(113, 50, 245, 0.28);
+  border-color: rgba(143, 99, 255, 0.46);
+}
+
+.krakenLockup {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.krakenMark {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: white;
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  font-size: 23px;
+  font-weight: 900;
+  box-shadow: 0 14px 34px rgba(113, 50, 245, 0.35);
+}
+
+.krakenLockup strong {
+  display: block;
+  color: var(--kraken-text);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.krakenLockup span {
+  color: var(--kraken-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .userBadge {
   gap: 7px;
   min-height: 34px;
@@ -405,12 +828,28 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.userShell .userBadge {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--kraken-muted);
+}
+
+.userBadge span {
+  color: var(--meta-blue);
+  font-weight: 800;
+}
+
 .conversation {
   overflow: auto;
   padding: 28px 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.userShell .conversation {
+  padding: 28px max(28px, calc((100vw - 900px) / 2)) 18px;
+  gap: 18px;
 }
 
 .emptyState {
@@ -424,13 +863,121 @@ textarea:focus {
   color: var(--ink);
 }
 
+.starterPanel {
+  align-self: center;
+  width: min(720px, 100%);
+  display: grid;
+  gap: 14px;
+  margin: 0 auto;
+  padding: 6px 18px 18px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.userShell .starterPanel {
+  color: var(--kraken-muted);
+}
+
+.starterPanel h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.userShell .starterPanel h2 {
+  color: var(--kraken-text);
+}
+
+.suggestedQuestions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.suggestedQuestions button {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  border: 1px solid #b8d0ff;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--meta-blue-dark);
+  padding: 10px 14px;
+  font-weight: 750;
+  text-align: left;
+  box-shadow: 0 6px 16px rgba(8, 102, 255, 0.08);
+}
+
+.suggestedQuestions button svg {
+  margin-top: 2px;
+  color: currentColor;
+}
+
+.suggestedQuestions button span {
+  min-width: 0;
+}
+
+.userShell .suggestedQuestions button {
+  min-height: 58px;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--kraken-text);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+}
+
+.suggestedQuestions button:hover {
+  background: var(--meta-blue-softer);
+}
+
+.userShell .suggestedQuestions button:hover {
+  background: rgba(113, 50, 245, 0.28);
+}
+
 .message {
   max-width: 820px;
+  display: flex;
+  gap: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 16px;
   background: var(--surface);
   box-shadow: 0 8px 26px rgba(28, 30, 33, 0.06);
+}
+
+.userShell .message {
+  max-width: min(720px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: var(--kraken-panel);
+  color: var(--kraken-text);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.22);
+}
+
+.userShell .message.assistant {
+  max-width: min(780px, 100%);
+  align-items: flex-start;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.userShell .message.assistant .messageBody {
+  width: fit-content;
+  max-width: min(720px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 16px;
+  background: var(--kraken-panel);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.22);
+}
+
+.userShell .message.assistant.continuationMessage {
+  margin-left: 46px;
 }
 
 .message.user {
@@ -439,8 +986,71 @@ textarea:focus {
   border-color: #b8d0ff;
 }
 
+.userShell .message.user {
+  max-width: min(420px, 82%);
+  border-color: rgba(113, 50, 245, 0.68);
+  background: linear-gradient(135deg, #7132f5, #975cff);
+  color: #fff;
+}
+
 .message.assistant {
   align-self: flex-start;
+}
+
+.messageBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.assistantAvatar {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--meta-blue), #4f8cff);
+  box-shadow: 0 8px 18px rgba(8, 102, 255, 0.18);
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.userShell .assistantAvatar {
+  background: linear-gradient(135deg, var(--kraken-purple), #00b8d9);
+  box-shadow: 0 10px 26px rgba(113, 50, 245, 0.32);
+}
+
+.userShell .messageLabel {
+  color: #d9ceff;
+}
+
+.userShell .message.user .messageLabel {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.welcomeMessage {
+  width: min(720px, 100%);
+}
+
+.userShell .welcomeMessage {
+  max-width: 460px;
+}
+
+.userShell .welcomeMessage .messageBody {
+  max-width: 460px;
+}
+
+.promptMessage {
+  width: fit-content;
+}
+
+.userShell .promptMessage {
+  max-width: 340px;
+}
+
+.userShell .promptMessage .messageBody {
+  max-width: 340px;
 }
 
 .messageLabel {
@@ -470,9 +1080,110 @@ textarea:focus {
   font-size: 12px;
 }
 
+.compactSources {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.userShell .compactSources {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.compactSources a {
+  color: var(--meta-blue);
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.userShell .compactSources a {
+  color: #cdbdff;
+}
+
+.compactSources a:hover {
+  text-decoration: underline;
+}
+
+.inlineFeedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.inlineFeedback > button,
+.feedbackForm.compact button {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 0 12px;
+  font-weight: 750;
+}
+
+.userShell .inlineFeedback > button,
+.userShell .feedbackForm.compact button {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.feedbackForm.compact {
+  flex-basis: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .warningText {
   color: #9b341f !important;
   background: #fff1ea !important;
+}
+
+.typingMessage {
+  width: fit-content;
+  min-width: 290px;
+}
+
+.userShell .typingMessage {
+  min-width: 320px;
+}
+
+.userShell .typingMessage.continuationMessage {
+  margin-left: 46px;
+}
+
+.typingDots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.typingDots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--meta-blue);
+  animation: typingDot 1s ease-in-out infinite;
+}
+
+.userShell .typingDots span {
+  background: #cdbdff;
+}
+
+.typingDots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typingDots span:nth-child(3) {
+  animation-delay: 0.3s;
 }
 
 .askBar {
@@ -483,8 +1194,69 @@ textarea:focus {
   border-top: 1px solid var(--line);
 }
 
+.userShell .askBar {
+  position: relative;
+  display: block;
+  width: min(880px, calc(100% - 44px));
+  margin: 0 auto;
+  padding: 18px 0 10px;
+  border-top: 0;
+}
+
 .askBar input {
   min-height: 52px;
+}
+
+.userShell .askBar input {
+  width: 100%;
+  min-height: 62px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 82px 0 24px;
+  color: #1c1630;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.22);
+}
+
+.userShell .askBar input::placeholder {
+  color: #a2a0ac;
+}
+
+.userShell .askBar .primaryButton {
+  position: absolute;
+  top: 27px;
+  right: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0;
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  box-shadow: 0 16px 38px rgba(113, 50, 245, 0.32);
+}
+
+.sendButton {
+  aspect-ratio: 1;
+}
+
+.chatDisclaimer {
+  padding: 0 32px 18px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.userShell .chatDisclaimer {
+  color: rgba(247, 242, 255, 0.55);
+}
+
+.chatDisclaimer a {
+  color: var(--meta-blue);
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.userShell .chatDisclaimer a {
+  color: #bca8ff;
 }
 
 .panelHeader {
@@ -646,6 +1418,81 @@ summary strong {
   }
 }
 
+@keyframes typingDot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(17, 24, 39, 0.48);
+}
+
+.policyModal {
+  width: min(720px, 100%);
+  max-height: min(760px, 90vh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 28px 80px rgba(17, 24, 39, 0.25);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modalHeader h2 {
+  margin: 0;
+}
+
+.modalHeader .iconButton {
+  width: auto;
+  padding: 0 12px;
+  font-weight: 750;
+}
+
+.policyBody {
+  overflow: auto;
+  padding: 18px 22px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.policyBody h3 {
+  margin: 18px 0 6px;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.policyBody p {
+  margin: 0 0 10px;
+}
+
+.modalAction {
+  margin: 0 22px 20px auto;
+}
+
 @media (max-width: 1180px) {
   .appShell {
     grid-template-columns: 290px minmax(0, 1fr);
@@ -667,8 +1514,13 @@ summary strong {
 
   .sidebar,
   .chatColumn,
-  .evidencePanel {
+  .evidencePanel,
+  .recentChatsPanel {
     height: auto;
+  }
+
+  .recentChatsPanel {
+    padding: 14px 18px 0;
   }
 
   .chatHeader,
@@ -683,5 +1535,18 @@ summary strong {
 
   .askBar {
     grid-template-columns: 1fr;
+  }
+
+  .suggestedQuestions {
+    grid-template-columns: 1fr;
+  }
+
+  .userShell .chatHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .headerActions {
+    flex-wrap: wrap;
   }
 }

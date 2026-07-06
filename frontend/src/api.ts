@@ -1,4 +1,12 @@
-import type { ChatResponse, DocumentItem, StatusResponse, Strategy, User } from './types';
+import type {
+  ChatHistoryItem,
+  ChatResponse,
+  DocumentItem,
+  RetrievalSettings,
+  StatusResponse,
+  Strategy,
+  User,
+} from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_KEY = 'kraken_rag_token';
@@ -17,7 +25,9 @@ export function clearToken() {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set('Content-Type', 'application/json');
+  if (!(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
@@ -48,6 +58,26 @@ export async function getDocuments(): Promise<{ documents: DocumentItem[]; pdf_d
   return request('/api/documents');
 }
 
+export async function uploadDocuments(files: File[]): Promise<{ uploaded: DocumentItem[]; pdf_dir: string }> {
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  return request('/api/documents/upload', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export async function getRetrievalSettings(): Promise<RetrievalSettings> {
+  return request('/api/settings/retrieval');
+}
+
+export async function updateRetrievalSettings(settings: RetrievalSettings): Promise<RetrievalSettings> {
+  return request('/api/settings/retrieval', {
+    method: 'PATCH',
+    body: JSON.stringify(settings),
+  });
+}
+
 export async function ingest(force = false): Promise<{ counts: Record<Strategy, number>; message: string }> {
   return request('/api/ingest', {
     method: 'POST',
@@ -57,13 +87,29 @@ export async function ingest(force = false): Promise<{ counts: Record<Strategy, 
 
 export async function askQuestion(
   question: string,
-  chunking_strategy: Strategy,
-  top_k: number,
-  run_judge: boolean,
+  chunking_strategy?: Strategy,
+  top_k?: number,
+  run_judge?: boolean,
 ): Promise<ChatResponse> {
   return request('/api/chat/query', {
     method: 'POST',
     body: JSON.stringify({ question, chunking_strategy, top_k, run_judge }),
+  });
+}
+
+export async function getChatHistory(): Promise<{ items: ChatHistoryItem[] }> {
+  return request('/api/chat/history');
+}
+
+export async function deleteChatHistoryItem(chat_log_id: number): Promise<{ ok: boolean; deleted: number }> {
+  return request(`/api/chat/history/${chat_log_id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function clearChatHistory(): Promise<{ ok: boolean; deleted: number }> {
+  return request('/api/chat/history', {
+    method: 'DELETE',
   });
 }
 

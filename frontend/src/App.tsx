@@ -7,16 +7,26 @@ import {
   FileText,
   Loader2,
   LogOut,
+  MoreVertical,
   MessageSquareText,
+  Plus,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
 } from 'lucide-react';
 import {
   askQuestion,
+  clearChatHistory,
   clearToken,
+  deleteChatHistoryItem,
   getDocuments,
+  getChatHistory,
+  getRetrievalSettings,
   getStatus,
   getToken,
   getDocumentUrl,
@@ -25,8 +35,10 @@ import {
   me,
   sendFeedback,
   setToken,
+  updateRetrievalSettings,
+  uploadDocuments,
 } from './api';
-import type { ChatResponse, DocumentItem, StatusResponse, Strategy, User } from './types';
+import type { ChatHistoryItem, ChatResponse, DocumentItem, RetrievalSettings, StatusResponse, Strategy, User } from './types';
 
 interface ConversationItem {
   id: string;
@@ -34,6 +46,12 @@ interface ConversationItem {
   text: string;
   response?: ChatResponse;
 }
+
+const SUGGESTED_QUESTIONS = [
+  'What risks are described in the MiCAR risk disclosure?',
+  'How does Kraken safeguard client crypto-assets?',
+  'What does the privacy notice say about how my personal data is used?',
+];
 
 function scoreLabel(score?: number) {
   if (score === undefined) return 'not indexed';
@@ -44,6 +62,44 @@ function scoreLabel(score?: number) {
 
 function bytesToKb(bytes: number) {
   return `${Math.round(bytes / 1024).toLocaleString()} KB`;
+}
+
+function formatRecentDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
+}
+
+function historyItemToResponse(item: ChatHistoryItem): ChatResponse {
+  return {
+    chat_log_id: item.id,
+    question: item.question,
+    answer: item.answer,
+    chunking_strategy: item.chunking_strategy,
+    citations: item.citations,
+    evidence: [],
+    judge: null,
+    retrieval_score: item.retrieval_score,
+    refused: item.refused,
+    top_k: item.top_k,
+    run_judge: item.run_judge,
+    retrieved_count: item.retrieved_count,
+    latency_ms: {
+      embedding: item.embedding_latency_ms,
+      vector_query: item.vector_query_latency_ms,
+      generation: item.generation_latency_ms,
+      judge: item.judge_latency_ms,
+      total: item.total_latency_ms,
+    },
+    models: {
+      embedding: item.embedding_model,
+      generation: item.generation_model,
+      judge: item.judge_model,
+    },
+  };
 }
 
 function LoginScreen({ onLogin }: { onLogin: (user: User) => void }) {
@@ -70,11 +126,15 @@ function LoginScreen({ onLogin }: { onLogin: (user: User) => void }) {
   return (
     <main className="loginShell">
       <section className="loginPanel">
-        <div className="brandMark">
-          <ShieldCheck size={28} />
+        <div className="loginBrand">
+          <div className="loginBrandMark">K</div>
+          <div>
+            <strong>Kraken Policy Assistant</strong>
+            <span>Academic MVP</span>
+          </div>
         </div>
-        <h1>Kraken Policy Assistant</h1>
-        <p>Sign in to query the local policy corpus with grounded answers and citations.</p>
+        <h1>Sign in to continue</h1>
+        <p>Ask questions over the policy corpus with citation-grounded answers.</p>
         <form onSubmit={submit} className="loginForm">
           <label>
             Email
@@ -99,6 +159,71 @@ function StatusPill({ ok, children }: { ok: boolean; children: React.ReactNode }
   return <span className={ok ? 'statusPill ok' : 'statusPill warn'}>{children}</span>;
 }
 
+function AssistantAvatar() {
+  return (
+    <div className="assistantAvatar" aria-hidden="true">
+      K
+    </div>
+  );
+}
+
+function UsagePolicyModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="usage-policy-title">
+      <section className="policyModal">
+        <div className="modalHeader">
+          <div>
+            <p className="eyebrow">Usage policy</p>
+            <h2 id="usage-policy-title">Terms of Use for the Kraken Policy Assistant</h2>
+          </div>
+          <button className="iconButton" onClick={onClose} aria-label="Close usage policy">
+            Close
+          </button>
+        </div>
+        <div className="policyBody">
+          <p>
+            This virtual assistant has been developed for an MSc dissertation project to support testing of a
+            retrieval-augmented chatbot over selected Kraken policy documents.
+          </p>
+          <h3>1. Purpose</h3>
+          <p>
+            The assistant is intended to answer questions using the uploaded policy document corpus. It is a research
+            prototype and should be used for general information and user testing only.
+          </p>
+          <h3>2. Accuracy and limitations</h3>
+          <p>
+            The assistant may produce incorrect, incomplete, or outdated responses. It can also misunderstand questions
+            or cite evidence imperfectly. You should verify important information against the cited source documents.
+          </p>
+          <h3>3. No professional advice</h3>
+          <p>
+            Responses do not constitute legal, financial, investment, regulatory, or professional advice. Do not rely on
+            the assistant to make financial or compliance decisions.
+          </p>
+          <h3>4. Responsible use</h3>
+          <p>
+            Please use the assistant for questions related to the document corpus. Do not submit abusive, illegal,
+            confidential, personal, financial, or sensitive information.
+          </p>
+          <h3>5. Data and feedback</h3>
+          <p>
+            Questions, answers, ratings, comments, timestamps, and system metadata may be stored for dissertation
+            evaluation. Feedback submitted through thumbs up/down may be used to improve and evaluate the prototype.
+          </p>
+          <h3>6. Source documents</h3>
+          <p>
+            The assistant answers from the configured policy corpus only. If the relevant information is not present in
+            those documents, the assistant may refuse or provide an incomplete answer.
+          </p>
+        </div>
+        <button className="primaryButton modalAction" onClick={onClose}>
+          I understand
+        </button>
+      </section>
+    </div>
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
@@ -107,26 +232,59 @@ export function App() {
   const [strategy, setStrategy] = useState<Strategy>('structure_aware');
   const [topK, setTopK] = useState(5);
   const [runJudge, setRunJudge] = useState(false);
+  const [retrievalSettings, setRetrievalSettings] = useState<RetrievalSettings | null>(null);
   const [question, setQuestion] = useState('');
   const [conversation, setConversation] = useState<ConversationItem[]>([]);
+  const [recentChats, setRecentChats] = useState<ChatHistoryItem[]>([]);
+  const [activeHistoryId, setActiveHistoryId] = useState<number | null>(null);
   const [activeResponse, setActiveResponse] = useState<ChatResponse | null>(null);
   const [loadingAnswer, setLoadingAnswer] = useState(false);
   const [indexing, setIndexing] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [feedbackMode, setFeedbackMode] = useState<'closed' | 'needs_work'>('closed');
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackStatus, setFeedbackStatus] = useState('');
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [showUsagePolicy, setShowUsagePolicy] = useState(false);
+  const [showRecentChatsPanel, setShowRecentChatsPanel] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   const indexed = useMemo(() => {
     if (!status) return false;
     return (status.index_counts.fixed_size ?? 0) > 0 && (status.index_counts.structure_aware ?? 0) > 0;
   }, [status]);
 
-  async function refresh() {
+  const isAdmin = user?.role === 'admin';
+  const showRecentChats = !isAdmin && showRecentChatsPanel;
+
+  async function refreshAdminData() {
     const [statusResult, docsResult] = await Promise.all([getStatus(), getDocuments()]);
     setStatus(statusResult);
     setDocuments(docsResult.documents);
+  }
+
+  async function refreshRecentChats() {
+    const result = await getChatHistory();
+    setRecentChats(result.items);
+  }
+
+  async function openRecentChatsPanel() {
+    setShowUserMenu(false);
+    setShowRecentChatsPanel(true);
+    await refreshRecentChats();
+  }
+
+  function applyRetrievalSettings(settings: RetrievalSettings) {
+    setRetrievalSettings(settings);
+    setStrategy(settings.chunking_strategy);
+    setTopK(settings.top_k);
+    setRunJudge(settings.run_judge);
+  }
+
+  async function loadRetrievalSettings() {
+    const settings = await getRetrievalSettings();
+    applyRetrievalSettings(settings);
   }
 
   useEffect(() => {
@@ -139,7 +297,12 @@ export function App() {
       try {
         const current = await me();
         setUser(current);
-        await refresh();
+        await loadRetrievalSettings();
+        if (current.role === 'admin') {
+          await refreshAdminData();
+        } else {
+          await refreshRecentChats();
+        }
       } catch {
         clearToken();
       } finally {
@@ -157,7 +320,27 @@ export function App() {
 
   async function handleLogin(nextUser: User) {
     setUser(nextUser);
-    await refresh();
+    await loadRetrievalSettings();
+    if (nextUser.role === 'admin') {
+      await refreshAdminData();
+    } else {
+      await refreshRecentChats();
+    }
+  }
+
+  async function handleRetrievalSettingsUpdate(update: Partial<RetrievalSettings>) {
+    if (!retrievalSettings) return;
+    const nextSettings = { ...retrievalSettings, ...update };
+    applyRetrievalSettings(nextSettings);
+    setNotice('Saving retrieval setup...');
+    try {
+      const saved = await updateRetrievalSettings(nextSettings);
+      applyRetrievalSettings(saved);
+      setNotice('Retrieval setup saved. User accounts will use this configuration.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not save retrieval setup');
+      applyRetrievalSettings(retrievalSettings);
+    }
   }
 
   async function handleIngest(force = false) {
@@ -166,7 +349,7 @@ export function App() {
     try {
       const result = await ingest(force);
       setNotice(`Indexed ${result.counts.fixed_size} fixed chunks and ${result.counts.structure_aware} structure-aware chunks.`);
-      await refresh();
+      await refreshAdminData();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Indexing failed');
     } finally {
@@ -174,9 +357,23 @@ export function App() {
     }
   }
 
-  async function handleAsk(event: React.FormEvent) {
-    event.preventDefault();
-    const trimmed = question.trim();
+  async function handleUpload(files: FileList | null) {
+    if (!files?.length) return;
+    setUploading(true);
+    setNotice('Uploading policy documents. Rebuild indexes after upload so the chatbot can retrieve them.');
+    try {
+      const result = await uploadDocuments(Array.from(files));
+      setNotice(`Uploaded ${result.uploaded.length} document(s). Rebuild indexes before testing the new corpus.`);
+      await refreshAdminData();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function submitQuestion(text: string) {
+    const trimmed = text.trim();
     if (!trimmed || loadingAnswer) return;
     setLoadingAnswer(true);
     setQuestion('');
@@ -184,12 +381,14 @@ export function App() {
     setConversation((items) => [...items, userItem]);
 
     try {
-      const response = await askQuestion(trimmed, strategy, topK, runJudge);
+      const response = await askQuestion(trimmed);
       setActiveResponse(response);
+      setActiveHistoryId(response.chat_log_id);
       setConversation((items) => [
         ...items,
         { id: crypto.randomUUID(), role: 'assistant', text: response.answer, response },
       ]);
+      await refreshRecentChats();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'The request failed';
       setConversation((items) => [...items, { id: crypto.randomUUID(), role: 'assistant', text: message }]);
@@ -198,11 +397,63 @@ export function App() {
     }
   }
 
+  async function handleAsk(event: React.FormEvent) {
+    event.preventDefault();
+    await submitQuestion(question);
+  }
+
   function logout() {
     clearToken();
     setUser(null);
+    setStatus(null);
+    setDocuments([]);
+    setRetrievalSettings(null);
+    setConversation([]);
+    setRecentChats([]);
+    setActiveHistoryId(null);
+    setActiveResponse(null);
+    setShowRecentChatsPanel(false);
+    setShowUserMenu(false);
+  }
+
+  function resetConversation() {
     setConversation([]);
     setActiveResponse(null);
+    setActiveHistoryId(null);
+    setQuestion('');
+    setFeedbackMode('closed');
+    setFeedbackComment('');
+    setFeedbackStatus('');
+  }
+
+  function handleNewChat() {
+    resetConversation();
+    setShowRecentChatsPanel(false);
+    setShowUserMenu(false);
+  }
+
+  function openRecentChat(item: ChatHistoryItem) {
+    const response = historyItemToResponse(item);
+    setActiveResponse(response);
+    setActiveHistoryId(item.id);
+    setConversation([
+      { id: `history-question-${item.id}`, role: 'user', text: item.question },
+      { id: `history-answer-${item.id}`, role: 'assistant', text: item.answer, response },
+    ]);
+  }
+
+  async function handleDeleteRecentChat(chatLogId: number) {
+    await deleteChatHistoryItem(chatLogId);
+    setRecentChats((items) => items.filter((item) => item.id !== chatLogId));
+    if (activeHistoryId === chatLogId) {
+      resetConversation();
+    }
+  }
+
+  async function handleClearRecentChats() {
+    await clearChatHistory();
+    setRecentChats([]);
+    resetConversation();
   }
 
   async function handleFeedback(rating: number, feedbackType: 'helpful' | 'needs_work', comment?: string) {
@@ -234,7 +485,9 @@ export function App() {
   }
 
   return (
-    <main className="appShell">
+    <main className={`appShell ${isAdmin ? 'adminShell' : 'userShell'} ${showRecentChats ? 'withRecentChats' : ''}`}>
+      {showUsagePolicy && <UsagePolicyModal onClose={() => setShowUsagePolicy(false)} />}
+      {isAdmin && (
       <aside className="sidebar">
         <div className="sidebarTop">
           <div className="productLockup">
@@ -286,21 +539,34 @@ export function App() {
           <div className="segmented">
             <button
               className={strategy === 'structure_aware' ? 'selected' : ''}
-              onClick={() => setStrategy('structure_aware')}
+              onClick={() => handleRetrievalSettingsUpdate({ chunking_strategy: 'structure_aware' })}
             >
               Structure-aware
             </button>
-            <button className={strategy === 'fixed_size' ? 'selected' : ''} onClick={() => setStrategy('fixed_size')}>
+            <button
+              className={strategy === 'fixed_size' ? 'selected' : ''}
+              onClick={() => handleRetrievalSettingsUpdate({ chunking_strategy: 'fixed_size' })}
+            >
               Fixed-size
             </button>
           </div>
           <label className="rangeLabel">
             Top K
-            <input type="range" min="1" max="10" value={topK} onChange={(event) => setTopK(Number(event.target.value))} />
+            <input
+              type="range"
+              min="1"
+              max="10"
+              value={topK}
+              onChange={(event) => handleRetrievalSettingsUpdate({ top_k: Number(event.target.value) })}
+            />
             <strong>{topK}</strong>
           </label>
           <label className="switchRow">
-            <input type="checkbox" checked={runJudge} onChange={(event) => setRunJudge(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={runJudge}
+              onChange={(event) => handleRetrievalSettingsUpdate({ run_judge: event.target.checked })}
+            />
             LLM-as-judge validation
           </label>
         </section>
@@ -310,6 +576,19 @@ export function App() {
             <BookOpen size={17} />
             Documents
           </div>
+          <label className="uploadDrop">
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              onChange={(event) => {
+                handleUpload(event.target.files);
+                event.target.value = '';
+              }}
+              disabled={uploading}
+            />
+            {uploading ? 'Uploading...' : 'Upload PDF documents'}
+          </label>
           {documents.slice(0, 7).map((doc) => (
             <div className="docRow" key={doc.file_name}>
               <FileText size={15} />
@@ -320,44 +599,230 @@ export function App() {
           {documents.length > 7 && <p className="muted">+ {documents.length - 7} more documents</p>}
         </section>
       </aside>
+      )}
+
+      {showRecentChats && (
+        <aside className="recentChatsPanel">
+          <div className="recentHeader">
+            <div>
+              <h2>Recent chats</h2>
+            </div>
+            <div className="recentActions">
+              <button className="historyActionButton" onClick={refreshRecentChats} title="Refresh recent chats">
+                <RefreshCw size={15} />
+                Refresh
+              </button>
+              {recentChats.length > 0 && (
+                <button className="historyIconButton danger" onClick={handleClearRecentChats} title="Clear recent chats">
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="recentChatList">
+            {recentChats.slice(0, 12).map((item) => (
+              <div
+                key={item.id}
+                className={activeHistoryId === item.id ? 'recentChatItem active' : 'recentChatItem'}
+              >
+                <button className="recentChatOpen" onClick={() => openRecentChat(item)}>
+                  <span>{item.question}</span>
+                  <em>{formatRecentDate(item.created_at)}</em>
+                </button>
+                <button
+                  className="historyIconButton"
+                  onClick={() => handleDeleteRecentChat(item.id)}
+                  title="Delete this chat"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+            {recentChats.length === 0 && <p className="recentEmpty">No recent chats yet.</p>}
+          </div>
+        </aside>
+      )}
 
       <section className="chatColumn">
         <header className="chatHeader">
-          <div>
-            <p className="eyebrow">Citation-grounded compliance search</p>
-            <h1>Ask questions over Kraken policy documents</h1>
-          </div>
-          <div className="userBadge">
-            <CheckCircle2 size={16} />
-            {user.email}
+          {isAdmin ? (
+            <div>
+              <p className="eyebrow">Citation-grounded compliance search</p>
+              <h1>Ask questions over Kraken policy documents</h1>
+            </div>
+          ) : (
+            <div className="krakenLockup">
+              <div className="krakenMark">K</div>
+              <div>
+                <strong>Kraken Policy Assistant</strong>
+                <span>Academic MVP</span>
+              </div>
+            </div>
+          )}
+          <div className="headerActions">
+            <div className="userBadge">
+              <CheckCircle2 size={16} />
+              {user.email}
+              {isAdmin && <span>Admin</span>}
+            </div>
+            {!isAdmin && (
+              <div className="userMenu">
+                <button
+                  className="menuTrigger"
+                  onClick={() => setShowUserMenu((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={showUserMenu}
+                >
+                  <MoreVertical size={18} />
+                </button>
+                {showUserMenu && (
+                  <div className="menuContent" role="menu">
+                    <button onClick={handleNewChat} role="menuitem">
+                      <Plus size={16} />
+                      New chat
+                    </button>
+                    <button onClick={openRecentChatsPanel} role="menuitem">
+                      <MessageSquareText size={16} />
+                      Recent chats
+                    </button>
+                    <button onClick={logout} role="menuitem">
+                      <LogOut size={16} />
+                      Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
         <section className="conversation">
           {conversation.length === 0 && (
-            <div className="emptyState">
-              <MessageSquareText size={34} />
-              <h2>Start with a policy question</h2>
-              <p>Try asking about custody, order execution, risk disclosures, transfer services, or privacy obligations.</p>
-            </div>
+            <>
+              <article className="message assistant welcomeMessage">
+                <AssistantAvatar />
+                <div className="messageBody">
+                  <div className="messageLabel">Kraken Policy Assistant</div>
+                  <p>
+                    Hi,
+                    {'\n'}Lovely to meet you! I'm your virtual assistant.
+                    {'\n\n'}I'm still learning, so I might not always get things right. Help me improve by rating my
+                    responses with a thumbs up or down.
+                  </p>
+                </div>
+              </article>
+              <article className="message assistant promptMessage continuationMessage">
+                <div className="messageBody">
+                  <p>How can I help you today?</p>
+                </div>
+              </article>
+              <div className="starterPanel">
+                <div className="suggestedQuestions">
+                  {SUGGESTED_QUESTIONS.map((suggestedQuestion) => (
+                    <button
+                      key={suggestedQuestion}
+                      onClick={() => submitQuestion(suggestedQuestion)}
+                      disabled={loadingAnswer}
+                    >
+                      <Sparkles size={16} />
+                      <span>{suggestedQuestion}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
-          {conversation.map((item) => (
-            <article className={`message ${item.role}`} key={item.id} onClick={() => item.response && setActiveResponse(item.response)}>
-              <div className="messageLabel">{item.role === 'user' ? 'You' : 'Assistant'}</div>
+          {conversation.map((item, index) => {
+            const showAssistantAvatar = item.role === 'assistant' && (index === 0 || conversation[index - 1].role !== 'assistant');
+            return (
+            <article
+              className={`message ${item.role} ${item.role === 'assistant' && !showAssistantAvatar ? 'continuationMessage' : ''}`}
+              key={item.id}
+              onClick={() => item.response && setActiveResponse(item.response)}
+            >
+              {showAssistantAvatar && <AssistantAvatar />}
+              <div className="messageBody">
+              <div className="messageLabel">{item.role === 'user' ? 'You' : 'Kraken Policy Assistant'}</div>
               <p>{item.text}</p>
-              {item.response && (
+              {item.response && isAdmin && (
                 <div className="answerMeta">
                   <span>{item.response.chunking_strategy.replace('_', ' ')}</span>
                   <span>{scoreLabel(item.response.retrieval_score)}</span>
                   {item.response.refused && <span className="warningText">refused</span>}
                 </div>
               )}
+              {item.response && !isAdmin && (
+                <div className="compactSources">
+                  {item.response.citations.slice(0, 3).map((citation) => (
+                    <a
+                      key={citation.chunk_id}
+                      href={getDocumentUrl(citation.file_name, citation.page_start)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {citation.label}: {citation.file_name}, p. {citation.page_start}
+                    </a>
+                  ))}
+                </div>
+              )}
+              {item.response && !isAdmin && activeResponse?.chat_log_id === item.response.chat_log_id && (
+                <div className="inlineFeedback" onClick={(event) => event.stopPropagation()}>
+                  <button disabled={submittingFeedback} onClick={() => handleFeedback(5, 'helpful')}>
+                    <ThumbsUp size={16} />
+                    <span>Helpful</span>
+                  </button>
+                  <button disabled={submittingFeedback} onClick={() => setFeedbackMode('needs_work')}>
+                    <ThumbsDown size={16} />
+                    <span>Needs work</span>
+                  </button>
+                  {feedbackMode === 'needs_work' && (
+                    <form
+                      className="feedbackForm compact"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        handleFeedback(2, 'needs_work', feedbackComment.trim());
+                      }}
+                    >
+                      <textarea
+                        value={feedbackComment}
+                        onChange={(event) => setFeedbackComment(event.target.value)}
+                        placeholder="What needs work?"
+                        rows={3}
+                      />
+                      <button type="submit" disabled={submittingFeedback || !feedbackComment.trim()}>
+                        Save note
+                      </button>
+                    </form>
+                  )}
+                  {feedbackStatus && <p className="feedbackStatus">{feedbackStatus}</p>}
+                </div>
+              )}
+              </div>
             </article>
-          ))}
+            );
+          })}
           {loadingAnswer && (
-            <article className="message assistant">
-              <Loader2 className="spin" />
-              <p>Retrieving evidence and drafting an answer...</p>
+            <article
+              className={`message assistant typingMessage ${
+                conversation.length > 0 && conversation[conversation.length - 1].role === 'assistant'
+                  ? 'continuationMessage'
+                  : ''
+              }`}
+            >
+              {conversation.length === 0 || conversation[conversation.length - 1].role !== 'assistant' ? (
+                <AssistantAvatar />
+              ) : null}
+              <div className="messageBody">
+                <div className="messageLabel">Kraken Policy Assistant</div>
+                <p>
+                  I'm checking the policy documents
+                  <span className="typingDots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </p>
+              </div>
             </article>
           )}
         </section>
@@ -366,15 +831,30 @@ export function App() {
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask: What does the custody statement say about safeguarding client crypto-assets?"
+            placeholder="Type your message here..."
           />
-          <button className="primaryButton" disabled={loadingAnswer || !question.trim()}>
-            <Search size={18} />
-            Ask
+          <button className="primaryButton sendButton" disabled={loadingAnswer || !question.trim()} aria-label="Send message">
+            <Send size={20} />
           </button>
         </form>
+        {!isAdmin && (
+          <footer className="chatDisclaimer">
+            This AI chatbot can make mistakes. Please see our usage policy{' '}
+            <a
+              href="#usage-policy"
+              onClick={(event) => {
+                event.preventDefault();
+                setShowUsagePolicy(true);
+              }}
+            >
+              here
+            </a>
+            .
+          </footer>
+        )}
       </section>
 
+      {isAdmin && (
       <aside className="evidencePanel">
         <div className="panelHeader">
           <h2>Evidence</h2>
@@ -460,6 +940,7 @@ export function App() {
           </>
         )}
       </aside>
+      )}
     </main>
   );
 }

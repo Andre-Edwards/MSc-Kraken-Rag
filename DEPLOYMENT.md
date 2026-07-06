@@ -43,6 +43,8 @@ OPENAI_GENERATION_MODEL=gpt-4o-mini
 APP_SECRET_KEY=replace-with-a-long-random-secret
 DEMO_EMAIL=demo@example.com
 DEMO_PASSWORD=demo1234
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=replace-with-a-private-admin-password
 SEED_TESTING_USERS=true
 TESTING_ACCOUNT_COUNT=10
 TESTING_ACCOUNT_EMAIL_PREFIX=tester
@@ -60,9 +62,10 @@ PYTHON_VERSION=3.12.8
 
 On the first deploy, Render will index the PDFs before the backend starts. Later deploys reuse `/var/data/chroma`.
 
-The backend seeds one demo user and 10 testing users on startup:
+The backend seeds one admin user, one demo user, and 10 testing users on startup:
 
 ```text
+admin@example.com / your ADMIN_PASSWORD value
 demo@example.com / demo1234
 tester01@example.com / kraken-test-01
 tester02@example.com / kraken-test-02

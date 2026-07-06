@@ -46,6 +46,7 @@ def init_db() -> None:
                 email TEXT NOT NULL UNIQUE,
                 full_name TEXT,
                 password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
                 created_at TEXT NOT NULL
             );
 
@@ -92,12 +93,25 @@ def init_db() -> None:
                 FOREIGN KEY(user_id) REFERENCES users(id),
                 FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
             );
+
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         _ensure_columns(conn)
+        _seed_app_settings(conn)
 
 
 def _ensure_columns(conn: sqlite3.Connection) -> None:
+    user_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+    }
+    if "role" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+
     chat_log_columns = {
         row["name"] for row in conn.execute("PRAGMA table_info(chat_logs)").fetchall()
     }
@@ -131,22 +145,92 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE feedback ADD COLUMN feedback_type TEXT")
 
 
-def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: str) -> None:
+def _seed_app_settings(conn: sqlite3.Connection) -> None:
+    defaults = {
+        "retrieval.chunking_strategy": "structure_aware",
+        "retrieval.top_k": "5",
+        "retrieval.run_judge": "false",
+    }
+    now = utc_now()
+    for key, value in defaults.items():
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+            VALUES (?, ?, ?)
+            """,
+            (key, value, now),
+        )
+
+
+def get_retrieval_settings() -> dict:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT key, value
+            FROM app_settings
+            WHERE key IN (
+                'retrieval.chunking_strategy',
+                'retrieval.top_k',
+                'retrieval.run_judge'
+            )
+            """
+        ).fetchall()
+    values = {row["key"]: row["value"] for row in rows}
+    return {
+        "chunking_strategy": values.get("retrieval.chunking_strategy", "structure_aware"),
+        "top_k": int(values.get("retrieval.top_k", "5")),
+        "run_judge": values.get("retrieval.run_judge", "false").lower() == "true",
+    }
+
+
+def update_retrieval_settings(
+    chunking_strategy: str,
+    top_k: int,
+    run_judge: bool,
+) -> dict:
+    updates = {
+        "retrieval.chunking_strategy": chunking_strategy,
+        "retrieval.top_k": str(top_k),
+        "retrieval.run_judge": "true" if run_judge else "false",
+    }
+    now = utc_now()
+    with get_connection() as conn:
+        for key, value in updates.items():
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (key, value, now),
+            )
+    return get_retrieval_settings()
+
+
+def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: str, role: str = "user") -> None:
     existing = conn.execute(
-        "SELECT id FROM users WHERE lower(email) = lower(?)",
+        "SELECT id, role FROM users WHERE lower(email) = lower(?)",
         (email,),
     ).fetchone()
     if existing:
+        if existing["role"] != role:
+            conn.execute(
+                "UPDATE users SET role = ? WHERE id = ?",
+                (role, existing["id"]),
+            )
         return
     conn.execute(
         """
-        INSERT INTO users (email, full_name, password_hash, created_at)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO users (email, full_name, password_hash, role, created_at)
+        VALUES (?, ?, ?, ?, ?)
         """,
         (
             email,
             full_name,
             hash_password(password),
+            role,
             utc_now(),
         ),
     )
@@ -155,6 +239,7 @@ def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: s
 def seed_demo_user() -> None:
     with get_connection() as conn:
         _seed_user(conn, settings.demo_email, "Demo User", settings.demo_password)
+        _seed_user(conn, settings.admin_email, "Admin User", settings.admin_password, role="admin")
         if settings.seed_testing_users:
             for account in seeded_testing_accounts():
                 _seed_user(

@@ -16,6 +16,7 @@ def _public_user(row) -> dict:
         "id": row["id"],
         "email": row["email"],
         "full_name": row["full_name"],
+        "role": row["role"],
         "created_at": row["created_at"],
     }
 
@@ -32,18 +33,19 @@ def register(payload: UserCreate) -> TokenResponse:
 
         cur = conn.execute(
             """
-            INSERT INTO users (email, full_name, password_hash, created_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO users (email, full_name, password_hash, role, created_at)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 payload.email,
                 payload.full_name,
                 hash_password(payload.password),
+                "user",
                 utc_now(),
             ),
         )
         row = conn.execute(
-            "SELECT id, email, full_name, created_at FROM users WHERE id = ?",
+            "SELECT id, email, full_name, role, created_at FROM users WHERE id = ?",
             (cur.lastrowid,),
         ).fetchone()
 
@@ -56,7 +58,7 @@ def login(payload: LoginRequest) -> TokenResponse:
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT id, email, full_name, password_hash, created_at
+            SELECT id, email, full_name, role, password_hash, created_at
             FROM users
             WHERE lower(email) = lower(?)
             """,

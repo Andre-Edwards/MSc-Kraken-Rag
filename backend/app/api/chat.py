@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.api.deps import get_current_user
 from app.core.config import settings
-from app.core.database import get_connection, utc_now
+from app.core.database import get_connection, get_retrieval_settings, utc_now
 from app.models import VALID_STRATEGIES
 from app.schemas import ChatRequest, FeedbackRequest
 from app.services.rag import answer_question
@@ -24,15 +24,19 @@ def _decode_json(value: str | None) -> object | None:
 
 @router.post("/query")
 def query(payload: ChatRequest, user: dict = Depends(get_current_user)) -> dict:
-    if payload.chunking_strategy not in VALID_STRATEGIES:
+    retrieval_settings = get_retrieval_settings()
+    strategy = retrieval_settings["chunking_strategy"]
+    top_k = retrieval_settings["top_k"]
+    run_judge = retrieval_settings["run_judge"]
+    if strategy not in VALID_STRATEGIES:
         raise HTTPException(status_code=400, detail="Invalid chunking strategy")
     try:
         return answer_question(
             user_id=user["id"],
             question=payload.question,
-            strategy=payload.chunking_strategy,
-            top_k=payload.top_k,
-            run_judge=payload.run_judge,
+            strategy=strategy,
+            top_k=top_k,
+            run_judge=run_judge,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -62,6 +66,36 @@ def history(user: dict = Depends(get_current_user)) -> dict:
         item["citations"] = _decode_json(item.pop("citations_json"))
         items.append(item)
     return {"items": items}
+
+
+@router.delete("/history")
+def clear_history(user: dict = Depends(get_current_user)) -> dict:
+    with get_connection() as conn:
+        conn.execute(
+            """
+            DELETE FROM feedback
+            WHERE chat_log_id IN (
+                SELECT id FROM chat_logs WHERE user_id = ?
+            )
+            """,
+            (user["id"],),
+        )
+        cur = conn.execute("DELETE FROM chat_logs WHERE user_id = ?", (user["id"],))
+    return {"ok": True, "deleted": cur.rowcount}
+
+
+@router.delete("/history/{chat_log_id}")
+def delete_history_item(chat_log_id: int, user: dict = Depends(get_current_user)) -> dict:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id FROM chat_logs WHERE id = ? AND user_id = ?",
+            (chat_log_id, user["id"]),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Chat not found")
+        conn.execute("DELETE FROM feedback WHERE chat_log_id = ?", (chat_log_id,))
+        conn.execute("DELETE FROM chat_logs WHERE id = ? AND user_id = ?", (chat_log_id, user["id"]))
+    return {"ok": True, "deleted": 1}
 
 
 @router.post("/feedback")
@@ -101,7 +135,7 @@ def export_logs(
         users = [
             dict(row)
             for row in conn.execute(
-                "SELECT id, email, full_name, created_at FROM users ORDER BY id"
+                "SELECT id, email, full_name, role, created_at FROM users ORDER BY id"
             ).fetchall()
         ]
         chat_logs = [dict(row) for row in conn.execute("SELECT * FROM chat_logs ORDER BY id").fetchall()]
