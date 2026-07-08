@@ -1,4 +1,5 @@
-export type Strategy = 'fixed_size' | 'structure_aware';
+export type IndexStrategy = 'fixed_size' | 'structure_aware';
+export type Strategy = IndexStrategy | 'hybrid';
 
 export interface User {
   id: number;
@@ -25,6 +26,7 @@ export interface Citation {
   score: number;
   vector_score?: number | null;
   metadata_boost?: number | null;
+  source_strategy?: IndexStrategy | null;
 }
 
 export interface Evidence extends Citation {
@@ -98,7 +100,7 @@ export interface StatusResponse {
   pdf_dir: string;
   pdf_dir_exists: boolean;
   openai_key_configured: boolean;
-  index_counts: Record<Strategy, number>;
+  index_counts: Record<IndexStrategy, number>;
 }
 
 export interface DocumentItem {

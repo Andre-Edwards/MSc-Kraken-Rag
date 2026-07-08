@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     max_context_chars_per_chunk: int = 1800
     metadata_rerank_enabled: bool = True
     metadata_rerank_candidate_multiplier: int = 4
+    hybrid_candidate_multiplier: int = 2
     metadata_title_boost: float = 0.22
     metadata_section_boost: float = 0.08
 

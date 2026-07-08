@@ -47,4 +47,6 @@ class ChunkRecord:
         return asdict(self)
 
 
-VALID_STRATEGIES = {"fixed_size", "structure_aware"}
+INDEX_STRATEGIES = {"fixed_size", "structure_aware"}
+HYBRID_STRATEGY = "hybrid"
+VALID_STRATEGIES = INDEX_STRATEGIES | {HYBRID_STRATEGY}

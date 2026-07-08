@@ -6,7 +6,7 @@ from typing import Any
 
 from app.core.config import settings
 from app.core.database import ensure_chat_session, get_connection, touch_chat_session, utc_now
-from app.models import VALID_STRATEGIES
+from app.models import HYBRID_STRATEGY, VALID_STRATEGIES
 from app.services.openai_client import OpenAIService
 from app.services.vector_store import VectorStore
 
@@ -56,13 +56,17 @@ You are evaluating a RAG answer for a dissertation experiment.
 
 Judge ONLY against the retrieved context below. Do not reward general plausibility, policy knowledge, or outside knowledge.
 Use the full 1-5 scale. Do not collapse every imperfect answer to 1, and do not give 5 unless it is clearly excellent.
+Judge like a careful human evaluator reviewing whether the answer is useful for an employee using the chatbot.
 
 First decide whether the retrieved context contains enough information to answer the question.
 Then extract up to 8 important factual claims from the answer. For each claim, check whether the cited chunk(s) directly support it.
 Treat citation markers as claim-level evidence: if [C2] is used near a claim, C2 must support that claim.
+If the question names a specific document, disclosure, policy, service, jurisdiction, or section, treat that named scope as important.
+Answers that mostly use the wrong document or drift into adjacent policy material should lose relevance and completeness even if the text is factually plausible.
+Do not over-penalise a concise answer that gives the core policy point correctly with usable citations.
 
 Return valid JSON only with exactly these keys:
-- rubric_version: "rag-judge-v2"
+- rubric_version: "rag-judge-v3"
 - answer_type: "direct_answer" or "refusal"
 - retrieved_context_answerable: boolean
 - groundedness_score: integer from 1 to 5
@@ -75,7 +79,7 @@ Return valid JSON only with exactly these keys:
 - verdict: "pass", "partial", or "fail"
 - confidence: "low", "medium", or "high"
 - claim_checks: array of objects with keys claim, citations_used, support_status, issue
-- failure_modes: array chosen from ["unsupported_claim", "wrong_citation", "missing_citation", "incomplete_answer", "irrelevant_answer", "overconfident_answer", "unclear_answer", "should_refuse", "unnecessary_refusal"]
+- failure_modes: array chosen from ["unsupported_claim", "wrong_citation", "missing_citation", "incomplete_answer", "missing_core_policy_detail", "scope_drift", "wrong_source_document", "overbroad_answer", "irrelevant_answer", "overconfident_answer", "unclear_answer", "should_refuse", "unnecessary_refusal"]
 - unsupported_claims: array of short strings naming specific unsupported or weakly supported claims
 - missing_citations: array of short strings naming claims that needed citations
 - incorrect_citations: array of citation labels that do not support the nearby claim
@@ -84,21 +88,26 @@ Return valid JSON only with exactly these keys:
 
 Score anchors:
 5 = excellent: answer directly addresses the question, all important claims are supported by the cited chunks, citations are precise, and no material information is missing.
-4 = good: answer is supported and useful, with only minor omissions, citation imprecision, or wording issues.
-3 = mixed: answer is partly useful, but misses an important point, has weak citation coverage, or includes a claim that is only partially supported.
-2 = poor: answer contains major omissions, multiple weak/incorrect citations, or important unsupported claims.
+4 = good: answer is supported and useful, with only minor omissions, mild citation imprecision, or wording issues.
+3 = mixed: answer is partly useful, but misses an important policy point, has weak citation coverage, gives an over-broad answer, or includes a claim that is only partially supported.
+2 = poor: answer contains major omissions, mostly uses the wrong source scope, has multiple weak/incorrect citations, or includes important unsupported claims.
 1 = fail: answer is irrelevant, mostly unsupported, misleading, has no usable citation support, or should have refused but did not.
 
 Calibration rules:
-- If the answer refuses and the retrieved context is insufficient, groundedness_score and citation_score may be 4 or 5.
+- If the answer refuses and the retrieved context is insufficient, groundedness_score, citation_score, and overall_score may be 4 or 5 because the refusal is correct.
 - If the answer refuses but the retrieved context does answer the question, set failure_modes to include "unnecessary_refusal" and completeness_score must be 2 or lower.
 - If the answer gives a direct answer while the retrieved context does not answer the question, set failure_modes to include "should_refuse" and verdict must be "fail".
 - If any important factual claim has no citation, citation_score must be 3 or lower.
 - If a citation label points to context that does not support the nearby claim, citation_score must be 2 or lower.
 - If the answer uses facts not in the retrieved context, groundedness_score must be 2 or lower.
-- If the answer is correct but materially incomplete, completeness_score must be 3 or lower.
+- If the answer is correct but materially incomplete, completeness_score must be 3 or lower. Minor missing detail should usually remain a 4, not a 3.
+- If the question asks about a named document or policy and the answer relies mainly on another document, include "wrong_source_document" or "scope_drift"; relevance_score and completeness_score must be 3 or lower.
+- If the answer includes adjacent but unnecessary policy material that could confuse the user, include "overbroad_answer"; overall_score should be 3 at best unless the core answer is still very clear.
 - If the answer gives only a generic summary when the question asks for concrete policy details, completeness_score must be 3 or lower and verdict should be "partial" at best.
 - Do not treat "see the policy/documentation for details" as a substitute for answering from the retrieved context; if this is the main answer, completeness_score must be 3 or lower.
+- verdict should be "pass" when the answer is practically usable and no serious issue is present, even if it is not perfect.
+- verdict should be "partial" when the answer is useful but materially incomplete, overbroad, or has notable citation/source-scope problems.
+- verdict should be "fail" when the answer is misleading, unsupported, irrelevant, or should have refused.
 - overall_score should reflect the weakest serious dimension, not a simple optimistic average.
 
 Question:
@@ -131,7 +140,7 @@ def _as_list(value: Any) -> list:
 def _normalise_judge(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return {
-            "rubric_version": "rag-judge-v2",
+            "rubric_version": "rag-judge-v3",
             "parse_error": True,
             "raw": raw,
             "groundedness_score": 1,
@@ -148,7 +157,7 @@ def _normalise_judge(raw: Any) -> dict[str, Any]:
         }
 
     judge = dict(raw)
-    judge["rubric_version"] = "rag-judge-v2"
+    judge["rubric_version"] = "rag-judge-v3"
     score_keys = [
         "groundedness_score",
         "citation_score",
@@ -191,16 +200,44 @@ def _normalise_judge(raw: Any) -> dict[str, Any]:
             *judge["failure_modes"],
         ]
     ).lower()
-    detail_gap_markers = [
-        "more specific",
-        "specific example",
-        "specific detail",
-        "additional detail",
-        "more detail",
-        "generic",
-        "incomplete",
+    serious_detail_gap_markers = [
+        "materially incomplete",
+        "major omission",
+        "missing important",
+        "missing critical",
+        "missing core",
+        "omits the main",
+        "generic summary",
+        "too generic",
+        "not specific enough",
+        "incomplete_answer",
+        "missing_core_policy_detail",
     ]
-    if any(marker in calibration_text for marker in detail_gap_markers):
+    scope_gap_markers = [
+        "scope drift",
+        "scope_drift",
+        "wrong source",
+        "wrong_source_document",
+        "wrong document",
+        "outside the requested document",
+        "overbroad_answer",
+    ]
+    if any(marker in calibration_text for marker in scope_gap_markers):
+        adjustments = judge.setdefault("calibration_adjustments", [])
+        if judge["relevance_score"] > 3:
+            judge["relevance_score"] = 3
+            adjustments.append("capped_relevance_for_scope_drift")
+        if judge["completeness_score"] > 3:
+            judge["completeness_score"] = 3
+            adjustments.append("capped_completeness_for_scope_drift")
+        if judge["overall_score"] > 3:
+            judge["overall_score"] = 3
+            adjustments.append("capped_overall_for_scope_drift")
+        if "scope_drift" not in judge["failure_modes"] and "wrong_source_document" not in judge["failure_modes"]:
+            judge["failure_modes"].append("scope_drift")
+        if judge["verdict"] == "pass":
+            judge["verdict"] = "partial"
+    if any(marker in calibration_text for marker in serious_detail_gap_markers):
         adjustments = judge.setdefault("calibration_adjustments", [])
         if judge["completeness_score"] > 3:
             judge["completeness_score"] = 3
@@ -231,6 +268,7 @@ def _citations_from_hits(hits: list[dict]) -> list[dict]:
                 "score": hit["score"],
                 "vector_score": hit.get("vector_score"),
                 "metadata_boost": hit.get("metadata_boost"),
+                "source_strategy": hit.get("source_strategy") or meta.get("source_strategy") or meta.get("strategy"),
             }
         )
     return citations
@@ -252,6 +290,7 @@ def _evidence_from_hits(hits: list[dict]) -> list[dict]:
                 "score": hit["score"],
                 "vector_score": hit.get("vector_score"),
                 "metadata_boost": hit.get("metadata_boost"),
+                "source_strategy": hit.get("source_strategy") or meta.get("source_strategy") or meta.get("strategy"),
             }
         )
     return evidence
@@ -276,13 +315,21 @@ def answer_question(
     embedding_result = openai_service.embed_texts_with_metadata([question])
     query_embedding = embedding_result["embeddings"][0]
     vector_start = perf_counter()
-    hits = vector_store.query(
-        strategy,
-        query_embedding=query_embedding,
-        top_k=top_k,
-        query_text=question,
-        metadata_rerank_enabled=metadata_rerank_enabled,
-    )
+    if strategy == HYBRID_STRATEGY:
+        hits = vector_store.query_hybrid(
+            query_embedding=query_embedding,
+            top_k=top_k,
+            query_text=question,
+            metadata_rerank_enabled=metadata_rerank_enabled,
+        )
+    else:
+        hits = vector_store.query(
+            strategy,
+            query_embedding=query_embedding,
+            top_k=top_k,
+            query_text=question,
+            metadata_rerank_enabled=metadata_rerank_enabled,
+        )
     vector_query_latency_ms = _elapsed_ms(vector_start)
     best_score = hits[0]["score"] if hits else 0.0
 

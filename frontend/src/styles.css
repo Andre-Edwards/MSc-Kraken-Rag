@@ -524,6 +524,30 @@ textarea:focus {
   text-decoration: underline;
 }
 
+.chunkScoreGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.chunkScoreGrid span {
+  display: grid;
+  gap: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 8px;
+  background: rgba(10, 20, 40, 0.03);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.chunkScoreGrid strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
 .iconButton {
   width: 38px;
   height: 38px;
@@ -583,7 +607,7 @@ textarea:focus {
 
 .segmented {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 8px;
@@ -604,6 +628,13 @@ textarea:focus {
   background: var(--surface);
   color: var(--meta-blue);
   box-shadow: 0 2px 8px rgba(28, 30, 33, 0.13);
+}
+
+.strategyHint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .rangeLabel,
@@ -1611,6 +1642,10 @@ textarea:focus {
   box-shadow: 0 10px 28px rgba(113, 50, 245, 0.24);
 }
 
+.krakenShell .strategyHint {
+  color: var(--kraken-muted);
+}
+
 .krakenShell .uploadDrop {
   border-color: rgba(143, 99, 255, 0.5);
   background: rgba(113, 50, 245, 0.18);
@@ -1745,6 +1780,76 @@ textarea:focus {
   color: var(--kraken-text);
 }
 
+.krakenShell .chunkScoreGrid span {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--kraken-muted);
+}
+
+.krakenShell .chunkScoreGrid strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .judgeToggleButton,
+.krakenShell .judgeBackButton {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--kraken-text);
+}
+
+.krakenShell .judgeHero,
+.krakenShell .judgeScoreTile,
+.krakenShell .judgeSection,
+.krakenShell .judgeRawDetails {
+  border-color: rgba(255, 255, 255, 0.11);
+  background:
+    radial-gradient(circle at top right, rgba(113, 50, 245, 0.22), transparent 38%),
+    rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+}
+
+.krakenShell .judgeHero > strong,
+.krakenShell .judgeScoreTile strong,
+.krakenShell .claimCheckList strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .judgeHero > span,
+.krakenShell .judgeSection h3,
+.krakenShell .judgeScoreTile span,
+.krakenShell .judgeSection p,
+.krakenShell .judgeList,
+.krakenShell .claimCheckList span,
+.krakenShell .claimCheckList em,
+.krakenShell .claimCheckList p {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .judgeHeroMeta em,
+.krakenShell .judgeChipList span {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--kraken-muted);
+}
+
+.krakenShell .judgeVerdict.pass {
+  color: #cbffe8;
+  background: rgba(0, 167, 111, 0.17);
+}
+
+.krakenShell .judgeVerdict.partial {
+  color: #ffe8a8;
+  background: rgba(245, 158, 11, 0.17);
+}
+
+.krakenShell .judgeVerdict.fail {
+  color: #ffc7c7;
+  background: rgba(239, 68, 68, 0.18);
+}
+
+.krakenShell .claimCheckList article {
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .panelHeader {
   justify-content: space-between;
   margin-bottom: 16px;
@@ -1766,6 +1871,203 @@ textarea:focus {
 
 .metricCard strong {
   font-size: 28px;
+}
+
+.judgeToggleButton,
+.judgeBackButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: fit-content;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 11px;
+  background: var(--surface-soft);
+  color: var(--meta-blue);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.judgeToggleButton {
+  margin-top: 6px;
+}
+
+.judgeToggleButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.judgeBackButton {
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.judgeHero {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  background:
+    radial-gradient(circle at top right, rgba(113, 50, 245, 0.18), transparent 38%),
+    var(--surface);
+  margin-bottom: 14px;
+}
+
+.judgeHero > span,
+.judgeSection h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.judgeHero > strong {
+  color: var(--ink);
+  font-size: 36px;
+  line-height: 1;
+}
+
+.judgeHeroMeta,
+.judgeChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.judgeHeroMeta em,
+.judgeChipList span {
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: var(--meta-blue-softer);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.judgeVerdict.pass {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.judgeVerdict.partial {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.judgeVerdict.fail {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.judgeScoreGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.judgeScoreTile {
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 11px;
+  background: var(--surface);
+}
+
+.judgeScoreTile span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.judgeScoreTile strong {
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.judgeMeter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(107, 114, 128, 0.2);
+}
+
+.judgeMeter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--meta-blue);
+}
+
+.judgeScoreTile.strong .judgeMeter i {
+  background: #10b981;
+}
+
+.judgeScoreTile.okay .judgeMeter i {
+  background: #f59e0b;
+}
+
+.judgeScoreTile.low .judgeMeter i {
+  background: #ef4444;
+}
+
+.judgeSection {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 13px;
+  background: var(--surface);
+  margin-bottom: 12px;
+}
+
+.judgeSection p,
+.judgeList {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.judgeList {
+  padding-left: 18px;
+}
+
+.claimCheckList {
+  display: grid;
+  gap: 9px;
+  margin-top: 10px;
+}
+
+.claimCheckList article {
+  display: grid;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--surface-soft);
+}
+
+.claimCheckList strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.claimCheckList span,
+.claimCheckList em,
+.claimCheckList p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.45;
+}
+
+.judgeRawDetails {
+  margin-top: 12px;
 }
 
 .citationList {

@@ -3,6 +3,7 @@ import type {
   ChatHistoryItem,
   ChatResponse,
   DocumentItem,
+  IndexStrategy,
   RetrievalSettings,
   StatusResponse,
   Strategy,
@@ -79,7 +80,7 @@ export async function updateRetrievalSettings(settings: RetrievalSettings): Prom
   });
 }
 
-export async function ingest(force = false): Promise<{ counts: Record<Strategy, number>; message: string }> {
+export async function ingest(force = false): Promise<{ counts: Record<IndexStrategy, number>; message: string }> {
   return request('/api/ingest', {
     method: 'POST',
     body: JSON.stringify({ force, strategies: ['fixed_size', 'structure_aware'] }),

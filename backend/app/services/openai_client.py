@@ -92,7 +92,8 @@ class OpenAIService:
                     "role": "system",
                     "content": (
                         "You are a strict but calibrated RAG evaluation judge. "
-                        "Return valid JSON only. Use the full scoring scale; do not default to all high or all low scores."
+                        "Return valid JSON only. Reward usable, well-grounded answers, but penalise material omissions, "
+                        "scope drift, and unsupported claims."
                     ),
                 },
                 {"role": "user", "content": prompt},

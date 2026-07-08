@@ -67,31 +67,216 @@ const SUGGESTED_QUESTIONS = [
   'What does the privacy notice say about how my personal data is used?',
 ];
 
-function scoreLabel(score?: number) {
-  if (score === undefined) return 'not indexed';
-  if (score >= 0.72) return 'strong match';
-  if (score >= 0.45) return 'usable match';
-  return 'weak match';
-}
-
-function scoreLevel(score?: number) {
-  if (score === undefined) return 'unknown';
-  if (score >= 0.72) return 'strong';
-  if (score >= 0.45) return 'okay';
-  return 'low';
-}
-
 function scorePercent(score?: number) {
   if (score === undefined) return 'N/A';
   return `${Math.round(Math.max(0, Math.min(1, score)) * 100)}%`;
 }
 
-function ConfidencePill({ score }: { score?: number }) {
-  const level = scoreLevel(score);
+function boostLabel(score?: number | null) {
+  if (score === undefined || score === null) return 'N/A';
+  return `+${Math.round(Math.max(0, score) * 100)} pts`;
+}
+
+function answerQualityScore(response?: ChatResponse) {
+  const raw = response?.judge?.overall_score;
+  if (typeof raw === 'number') return raw;
+  if (typeof raw === 'string') {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function answerQualityLevel(score?: number) {
+  if (score === undefined) return 'unknown';
+  if (score >= 4) return 'strong';
+  if (score >= 3) return 'okay';
+  return 'low';
+}
+
+function answerQualityLabel(score?: number) {
+  if (score === undefined) return 'not judged';
+  if (score >= 4) return 'good answer';
+  if (score >= 3) return 'needs review';
+  return 'weak answer';
+}
+
+function answerQualityDisplay(score?: number) {
+  if (score === undefined) return 'N/A';
+  return `${Math.round(score)}/5`;
+}
+
+function judgeString(response: ChatResponse, key: string) {
+  const value = response.judge?.[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+function judgeNumber(response: ChatResponse, key: string) {
+  const value = response.judge?.[key];
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function judgeList(response: ChatResponse, key: string) {
+  const value = response.judge?.[key];
+  if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
+  if (typeof value === 'string' && value.trim()) return [value];
+  return [];
+}
+
+function judgeClaimChecks(response: ChatResponse) {
+  const value = response.judge?.claim_checks;
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item) => ({
+      claim: String(item.claim ?? 'Claim not provided'),
+      citations: Array.isArray(item.citations_used)
+        ? item.citations_used.map((citation) => String(citation)).join(', ')
+        : String(item.citations_used ?? 'No citation listed'),
+      support: String(item.support_status ?? 'not assessed'),
+      issue: String(item.issue ?? ''),
+    }));
+}
+
+function strategyLabel(value?: Strategy | string | null) {
+  if (value === 'fixed_size') return 'Fixed-size';
+  if (value === 'structure_aware') return 'Structure-aware';
+  if (value === 'hybrid') return 'Hybrid ensemble';
+  return 'Unknown';
+}
+
+function AnswerQualityPill({ response }: { response?: ChatResponse }) {
+  const score = answerQualityScore(response);
+  const level = answerQualityLevel(score);
   return (
     <span className={`confidencePill ${level}`}>
-      Confidence {scorePercent(score)}
+      Answer quality {answerQualityDisplay(score)}
     </span>
+  );
+}
+
+function JudgeScoreTile({ label, score }: { label: string; score?: number }) {
+  const level = answerQualityLevel(score);
+  const width = score === undefined ? 0 : Math.max(0, Math.min(100, (score / 5) * 100));
+  return (
+    <div className={`judgeScoreTile ${level}`}>
+      <span>{label}</span>
+      <strong>{answerQualityDisplay(score)}</strong>
+      <div className="judgeMeter" aria-hidden="true">
+        <i style={{ width: `${width}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function LlmJudgePanel({
+  response,
+  onBack,
+  onClose,
+}: {
+  response: ChatResponse;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const overall = answerQualityScore(response);
+  const verdict = judgeString(response, 'verdict') ?? 'not judged';
+  const confidence = judgeString(response, 'confidence') ?? 'unknown';
+  const notes = judgeString(response, 'notes');
+  const failureModes = judgeList(response, 'failure_modes');
+  const improvements = judgeList(response, 'required_improvements');
+  const unsupportedClaims = judgeList(response, 'unsupported_claims');
+  const missingCitations = judgeList(response, 'missing_citations');
+  const incorrectCitations = judgeList(response, 'incorrect_citations');
+  const claimChecks = judgeClaimChecks(response);
+
+  return (
+    <>
+      <div className="panelHeader">
+        <button className="judgeBackButton" onClick={onBack}>
+          <ChevronLeft size={17} />
+          Evidence
+        </button>
+        <div className="panelHeaderActions">
+          <Sparkles size={18} />
+          <button className="iconButton panelCollapseButton" onClick={onClose} title="Hide LLM judge">
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      </div>
+
+      <div className="judgeHero">
+        <span>LLM-as-judge review</span>
+        <strong>{answerQualityDisplay(overall)}</strong>
+        <div className="judgeHeroMeta">
+          <em className={`judgeVerdict ${verdict}`}>{verdict}</em>
+          <em>{confidence} confidence</em>
+        </div>
+      </div>
+
+      <div className="judgeScoreGrid">
+        <JudgeScoreTile label="Groundedness" score={judgeNumber(response, 'groundedness_score')} />
+        <JudgeScoreTile label="Citation" score={judgeNumber(response, 'citation_score')} />
+        <JudgeScoreTile label="Relevance" score={judgeNumber(response, 'relevance_score')} />
+        <JudgeScoreTile label="Completeness" score={judgeNumber(response, 'completeness_score')} />
+        <JudgeScoreTile label="Clarity" score={judgeNumber(response, 'clarity_score')} />
+      </div>
+
+      {notes && (
+        <section className="judgeSection">
+          <h3>Judge Notes</h3>
+          <p>{notes}</p>
+        </section>
+      )}
+
+      {failureModes.length > 0 && (
+        <section className="judgeSection">
+          <h3>Failure Modes</h3>
+          <div className="judgeChipList">
+            {failureModes.map((item) => (
+              <span key={item}>{item.replace(/_/g, ' ')}</span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {(improvements.length > 0 || unsupportedClaims.length > 0 || missingCitations.length > 0 || incorrectCitations.length > 0) && (
+        <section className="judgeSection">
+          <h3>Review Flags</h3>
+          <ul className="judgeList">
+            {improvements.map((item) => <li key={`improvement-${item}`}>{item}</li>)}
+            {unsupportedClaims.map((item) => <li key={`unsupported-${item}`}>Unsupported: {item}</li>)}
+            {missingCitations.map((item) => <li key={`missing-${item}`}>Missing citation: {item}</li>)}
+            {incorrectCitations.map((item) => <li key={`incorrect-${item}`}>Incorrect citation: {item}</li>)}
+          </ul>
+        </section>
+      )}
+
+      {claimChecks.length > 0 && (
+        <section className="judgeSection">
+          <h3>Claim Checks</h3>
+          <div className="claimCheckList">
+            {claimChecks.slice(0, 6).map((item, index) => (
+              <article key={`${item.claim}-${index}`}>
+                <strong>{item.claim}</strong>
+                <span>{item.support}</span>
+                <em>{item.citations}</em>
+                {item.issue && <p>{item.issue}</p>}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <details className="judgeRawDetails">
+        <summary>Raw judge JSON</summary>
+        <pre className="judgeBox">{JSON.stringify(response.judge, null, 2)}</pre>
+      </details>
+    </>
   );
 }
 
@@ -287,6 +472,7 @@ export function App() {
   const [showRecentChatsPanel, setShowRecentChatsPanel] = useState(false);
   const [showAdminDashboardPanel, setShowAdminDashboardPanel] = useState(false);
   const [showEvidencePanel, setShowEvidencePanel] = useState(true);
+  const [rightPanelView, setRightPanelView] = useState<'evidence' | 'judge'>('evidence');
   const [showAllDocuments, setShowAllDocuments] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
@@ -362,6 +548,7 @@ export function App() {
     setFeedbackMode('closed');
     setFeedbackComment('');
     setFeedbackStatus('');
+    setRightPanelView('evidence');
   }, [activeResponse?.chat_log_id]);
 
   async function handleLogin(nextUser: User) {
@@ -433,6 +620,7 @@ export function App() {
       setActiveResponse(response);
       setActiveSessionId(response.session_id);
       setShowEvidencePanel(true);
+      setRightPanelView('evidence');
       setConversation((items) => [
         ...items,
         { id: crypto.randomUUID(), role: 'assistant', text: response.answer, response },
@@ -464,6 +652,7 @@ export function App() {
     setShowRecentChatsPanel(false);
     setShowAdminDashboardPanel(false);
     setShowEvidencePanel(true);
+    setRightPanelView('evidence');
     setShowAllDocuments(false);
     setShowUserMenu(false);
   }
@@ -477,6 +666,7 @@ export function App() {
     setFeedbackComment('');
     setFeedbackStatus('');
     setShowEvidencePanel(true);
+    setRightPanelView('evidence');
   }
 
   function handleNewChat() {
@@ -499,6 +689,7 @@ export function App() {
     setActiveResponse(lastResponse);
     setActiveSessionId(item.id);
     setShowEvidencePanel(true);
+    setRightPanelView('evidence');
     setConversation(restoredConversation);
   }
 
@@ -611,7 +802,16 @@ export function App() {
             >
               Fixed-size
             </button>
+            <button
+              className={strategy === 'hybrid' ? 'selected' : ''}
+              onClick={() => handleRetrievalSettingsUpdate({ chunking_strategy: 'hybrid' })}
+            >
+              Hybrid
+            </button>
           </div>
+          <p className="strategyHint">
+            Hybrid queries both chunk indexes, removes near-duplicates, then reranks with document and section metadata.
+          </p>
           <label className="rangeLabel">
             Top K
             <input
@@ -832,6 +1032,7 @@ export function App() {
                 if (item.response) {
                   setActiveResponse(item.response);
                   setShowEvidencePanel(true);
+                  setRightPanelView('evidence');
                 }
               }}
             >
@@ -841,9 +1042,9 @@ export function App() {
               <p>{item.text}</p>
               {item.response && (
                 <div className="answerMeta">
-                  <ConfidencePill score={item.response.retrieval_score} />
-                  {isAdmin && <span>{item.response.chunking_strategy.replace('_', ' ')}</span>}
-                  {isAdmin && <span>{scoreLabel(item.response.retrieval_score)}</span>}
+                  <AnswerQualityPill response={item.response} />
+                  {isAdmin && <span>{strategyLabel(item.response.chunking_strategy)}</span>}
+                  {isAdmin && <span>Retrieval {scorePercent(item.response.retrieval_score)}</span>}
                   {item.response.refused && <span className="warningText">refused</span>}
                 </div>
               )}
@@ -952,6 +1153,14 @@ export function App() {
 
       {showEvidence && (
       <aside className="evidencePanel">
+        {rightPanelView === 'judge' && activeResponse ? (
+          <LlmJudgePanel
+            response={activeResponse}
+            onBack={() => setRightPanelView('evidence')}
+            onClose={() => setShowEvidencePanel(false)}
+          />
+        ) : (
+        <>
         <div className="panelHeader">
           <h2>Evidence</h2>
           <div className="panelHeaderActions">
@@ -965,14 +1174,22 @@ export function App() {
         {activeResponse && (
           <>
             <div className="metricCard">
-              <span>Confidence score</span>
-              <strong>{scorePercent(activeResponse.retrieval_score)}</strong>
-              <em>{scoreLabel(activeResponse.retrieval_score)}</em>
-              <ConfidencePill score={activeResponse.retrieval_score} />
+              <span>Answer quality score</span>
+              <strong>{answerQualityDisplay(answerQualityScore(activeResponse))}</strong>
+              <em>{answerQualityLabel(answerQualityScore(activeResponse))}</em>
+              <AnswerQualityPill response={activeResponse} />
+              <button
+                className="judgeToggleButton"
+                disabled={!activeResponse.judge}
+                onClick={() => setRightPanelView('judge')}
+              >
+                <Sparkles size={15} />
+                {activeResponse.judge ? 'View LLM judge' : 'LLM judge not run'}
+              </button>
             </div>
             <div className="metricCard">
               <span>Experiment settings</span>
-              <strong>{activeResponse.chunking_strategy.replace('_', ' ')}</strong>
+              <strong>{strategyLabel(activeResponse.chunking_strategy)}</strong>
               <em>
                 top K {activeResponse.top_k ?? topK}
                 {activeResponse.latency_ms?.total ? ` | ${activeResponse.latency_ms.total} ms` : ''}
@@ -987,7 +1204,22 @@ export function App() {
                   </summary>
                   <p className="citationSource">
                     {item.file_name}, pages {item.page_start}-{item.page_end}
+                    {item.source_strategy ? ` | ${strategyLabel(item.source_strategy)}` : ''}
                   </p>
+                  <div className="chunkScoreGrid">
+                    <span>
+                      Retrieval match
+                      <strong>{scorePercent(item.score)}</strong>
+                    </span>
+                    <span>
+                      Vector
+                      <strong>{scorePercent(item.vector_score ?? undefined)}</strong>
+                    </span>
+                    <span>
+                      Metadata boost
+                      <strong>{boostLabel(item.metadata_boost)}</strong>
+                    </span>
+                  </div>
                   <a
                     className="documentLink"
                     href={getDocumentUrl(item.file_name, item.page_start)}
@@ -1006,7 +1238,22 @@ export function App() {
                   </summary>
                   <p className="citationSource">
                     {item.file_name}, pages {item.page_start}-{item.page_end}
+                    {item.source_strategy ? ` | ${strategyLabel(item.source_strategy)}` : ''}
                   </p>
+                  <div className="chunkScoreGrid">
+                    <span>
+                      Retrieval match
+                      <strong>{scorePercent(item.score)}</strong>
+                    </span>
+                    <span>
+                      Vector
+                      <strong>{scorePercent(item.vector_score ?? undefined)}</strong>
+                    </span>
+                    <span>
+                      Metadata boost
+                      <strong>{boostLabel(item.metadata_boost)}</strong>
+                    </span>
+                  </div>
                   <a
                     className="documentLink"
                     href={getDocumentUrl(item.file_name, item.page_start)}
@@ -1019,9 +1266,6 @@ export function App() {
                 </details>
               ))}
             </div>
-            {isAdmin && activeResponse.judge && (
-              <pre className="judgeBox">{JSON.stringify(activeResponse.judge, null, 2)}</pre>
-            )}
             {isAdmin && (
               <div className="feedbackRow">
                 <button disabled={submittingFeedback} onClick={() => handleFeedback(5, 'helpful')}>
@@ -1061,6 +1305,8 @@ export function App() {
             )}
             {feedbackStatus && <p className="feedbackStatus">{feedbackStatus}</p>}
           </>
+        )}
+        </>
         )}
       </aside>
       )}

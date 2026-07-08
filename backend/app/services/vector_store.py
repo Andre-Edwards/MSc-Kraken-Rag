@@ -6,7 +6,7 @@ from typing import Any
 import chromadb
 
 from app.core.config import settings
-from app.models import ChunkRecord
+from app.models import ChunkRecord, INDEX_STRATEGIES
 
 
 COLLECTION_BY_STRATEGY = {
@@ -107,6 +107,18 @@ def _metadata_boost(
     return min(settings.metadata_title_boost + settings.metadata_section_boost, title_boost + section_boost)
 
 
+def _dedupe_key(hit: dict[str, Any]) -> tuple[str, str, int, int, str]:
+    metadata = hit["metadata"]
+    normalised_text = re.sub(r"\s+", " ", hit["text"]).strip().lower()
+    return (
+        str(metadata.get("file_name") or ""),
+        str(metadata.get("section_title") or ""),
+        int(metadata.get("page_start") or 0),
+        int(metadata.get("page_end") or 0),
+        normalised_text[:700],
+    )
+
+
 class VectorStore:
     def __init__(self) -> None:
         self.client = chromadb.PersistentClient(path=str(settings.resolve_chroma_dir()))
@@ -190,6 +202,46 @@ class VectorStore:
                 }
             )
         hits.sort(key=lambda hit: hit["score"], reverse=True)
+        return hits[:top_k]
+
+    def query_hybrid(
+        self,
+        query_embedding: list[float],
+        top_k: int,
+        query_text: str | None = None,
+        metadata_rerank_enabled: bool | None = None,
+    ) -> list[dict[str, Any]]:
+        candidate_k = max(top_k, top_k * settings.hybrid_candidate_multiplier)
+        combined: list[dict[str, Any]] = []
+        for strategy in sorted(INDEX_STRATEGIES):
+            hits = self.query(
+                strategy,
+                query_embedding=query_embedding,
+                top_k=candidate_k,
+                query_text=query_text,
+                metadata_rerank_enabled=metadata_rerank_enabled,
+            )
+            for hit in hits:
+                metadata = dict(hit["metadata"])
+                metadata["source_strategy"] = strategy
+                combined.append({**hit, "metadata": metadata, "source_strategy": strategy})
+
+        best_by_key: dict[tuple[str, str, int, int, str], dict[str, Any]] = {}
+        for hit in combined:
+            key = _dedupe_key(hit)
+            current = best_by_key.get(key)
+            if current is None or hit["score"] > current["score"]:
+                best_by_key[key] = hit
+
+        hits = list(best_by_key.values())
+        hits.sort(
+            key=lambda hit: (
+                hit["score"],
+                hit.get("metadata_boost") or 0.0,
+                hit.get("vector_score") or 0.0,
+            ),
+            reverse=True,
+        )
         return hits[:top_k]
 
     def count(self, strategy: str) -> int:
