@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import json
 from time import perf_counter
+from typing import Any
 
 from app.core.config import settings
-from app.core.database import get_connection, utc_now
+from app.core.database import ensure_chat_session, get_connection, touch_chat_session, utc_now
 from app.models import VALID_STRATEGIES
 from app.services.openai_client import OpenAIService
 from app.services.vector_store import VectorStore
@@ -51,26 +52,54 @@ def _build_answer_prompt(question: str, hits: list[dict]) -> list[dict[str, str]
 
 def _build_judge_prompt(question: str, answer: str, hits: list[dict]) -> str:
     return f"""
-Evaluate whether the answer is supported by the retrieved context.
+You are evaluating a RAG answer for a dissertation experiment.
 
-Be strict. A score of 1.0 is rare and means every factual claim is directly supported by the retrieved context and cited correctly. Penalize vague answers, missing citations, citation markers that point to weak evidence, and any claim that requires outside knowledge.
+Judge ONLY against the retrieved context below. Do not reward general plausibility, policy knowledge, or outside knowledge.
+Use the full 1-5 scale. Do not collapse every imperfect answer to 1, and do not give 5 unless it is clearly excellent.
 
-Return JSON with these keys:
-- groundedness_score: number from 0 to 1, where 1 means no unsupported factual claims
-- citation_score: number from 0 to 1, where 1 means each important factual claim has a citation to the correct chunk
-- relevance_score: number from 0 to 1, where 1 means the answer directly addresses the question without padding
+First decide whether the retrieved context contains enough information to answer the question.
+Then extract up to 8 important factual claims from the answer. For each claim, check whether the cited chunk(s) directly support it.
+Treat citation markers as claim-level evidence: if [C2] is used near a claim, C2 must support that claim.
+
+Return valid JSON only with exactly these keys:
+- rubric_version: "rag-judge-v2"
+- answer_type: "direct_answer" or "refusal"
+- retrieved_context_answerable: boolean
+- groundedness_score: integer from 1 to 5
+- citation_score: integer from 1 to 5
+- relevance_score: integer from 1 to 5
+- completeness_score: integer from 1 to 5
+- clarity_score: integer from 1 to 5
+- overall_score: integer from 1 to 5
 - supported: boolean
 - verdict: "pass", "partial", or "fail"
-- unsupported_claims: array of specific unsupported or weakly supported claims
-- missing_citations: array of important claims that needed citations
+- confidence: "low", "medium", or "high"
+- claim_checks: array of objects with keys claim, citations_used, support_status, issue
+- failure_modes: array chosen from ["unsupported_claim", "wrong_citation", "missing_citation", "incomplete_answer", "irrelevant_answer", "overconfident_answer", "unclear_answer", "should_refuse", "unnecessary_refusal"]
+- unsupported_claims: array of short strings naming specific unsupported or weakly supported claims
+- missing_citations: array of short strings naming claims that needed citations
 - incorrect_citations: array of citation labels that do not support the nearby claim
-- notes: short, specific string explaining the score
+- required_improvements: array of short actionable improvements
+- notes: one specific non-boilerplate sentence explaining the judgement
 
-Scoring guide:
-- 1.0: exact, complete, correctly cited, no unsupported claims
-- 0.7: mostly supported but has minor gaps, vague wording, or incomplete citations
-- 0.4: partially supported but has important omissions or weak citations
-- 0.0: unsupported, irrelevant, or not answerable from the retrieved context
+Score anchors:
+5 = excellent: answer directly addresses the question, all important claims are supported by the cited chunks, citations are precise, and no material information is missing.
+4 = good: answer is supported and useful, with only minor omissions, citation imprecision, or wording issues.
+3 = mixed: answer is partly useful, but misses an important point, has weak citation coverage, or includes a claim that is only partially supported.
+2 = poor: answer contains major omissions, multiple weak/incorrect citations, or important unsupported claims.
+1 = fail: answer is irrelevant, mostly unsupported, misleading, has no usable citation support, or should have refused but did not.
+
+Calibration rules:
+- If the answer refuses and the retrieved context is insufficient, groundedness_score and citation_score may be 4 or 5.
+- If the answer refuses but the retrieved context does answer the question, set failure_modes to include "unnecessary_refusal" and completeness_score must be 2 or lower.
+- If the answer gives a direct answer while the retrieved context does not answer the question, set failure_modes to include "should_refuse" and verdict must be "fail".
+- If any important factual claim has no citation, citation_score must be 3 or lower.
+- If a citation label points to context that does not support the nearby claim, citation_score must be 2 or lower.
+- If the answer uses facts not in the retrieved context, groundedness_score must be 2 or lower.
+- If the answer is correct but materially incomplete, completeness_score must be 3 or lower.
+- If the answer gives only a generic summary when the question asks for concrete policy details, completeness_score must be 3 or lower and verdict should be "partial" at best.
+- Do not treat "see the policy/documentation for details" as a substitute for answering from the retrieved context; if this is the main answer, completeness_score must be 3 or lower.
+- overall_score should reflect the weakest serious dimension, not a simple optimistic average.
 
 Question:
 {question}
@@ -81,6 +110,109 @@ Answer:
 Retrieved context:
 {_format_context(hits)}
 """.strip()
+
+
+def _score(value: Any, default: int = 1) -> int:
+    try:
+        score = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(5, score))
+
+
+def _as_list(value: Any) -> list:
+    if isinstance(value, list):
+        return value
+    if value in (None, ""):
+        return []
+    return [value]
+
+
+def _normalise_judge(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {
+            "rubric_version": "rag-judge-v2",
+            "parse_error": True,
+            "raw": raw,
+            "groundedness_score": 1,
+            "citation_score": 1,
+            "relevance_score": 1,
+            "completeness_score": 1,
+            "clarity_score": 1,
+            "overall_score": 1,
+            "supported": False,
+            "verdict": "fail",
+            "confidence": "low",
+            "failure_modes": ["unclear_answer"],
+            "notes": "The judge response could not be parsed into the expected JSON object.",
+        }
+
+    judge = dict(raw)
+    judge["rubric_version"] = "rag-judge-v2"
+    score_keys = [
+        "groundedness_score",
+        "citation_score",
+        "relevance_score",
+        "completeness_score",
+        "clarity_score",
+    ]
+    for key in score_keys:
+        judge[key] = _score(judge.get(key), default=1)
+
+    if "overall_score" in judge:
+        judge["overall_score"] = _score(judge.get("overall_score"), default=min(judge[key] for key in score_keys))
+    else:
+        judge["overall_score"] = min(judge[key] for key in score_keys)
+
+    if judge.get("verdict") not in {"pass", "partial", "fail"}:
+        if judge["overall_score"] >= 4:
+            judge["verdict"] = "pass"
+        elif judge["overall_score"] >= 3:
+            judge["verdict"] = "partial"
+        else:
+            judge["verdict"] = "fail"
+
+    if judge.get("confidence") not in {"low", "medium", "high"}:
+        judge["confidence"] = "medium"
+
+    judge["supported"] = bool(judge.get("supported", judge["verdict"] == "pass"))
+    judge["failure_modes"] = _as_list(judge.get("failure_modes"))
+    judge["unsupported_claims"] = _as_list(judge.get("unsupported_claims"))
+    judge["missing_citations"] = _as_list(judge.get("missing_citations"))
+    judge["incorrect_citations"] = _as_list(judge.get("incorrect_citations"))
+    judge["required_improvements"] = _as_list(judge.get("required_improvements"))
+    judge["claim_checks"] = _as_list(judge.get("claim_checks"))
+    judge.setdefault("notes", "No judge note provided.")
+    calibration_text = " ".join(
+        str(item)
+        for item in [
+            judge.get("notes", ""),
+            *judge["required_improvements"],
+            *judge["failure_modes"],
+        ]
+    ).lower()
+    detail_gap_markers = [
+        "more specific",
+        "specific example",
+        "specific detail",
+        "additional detail",
+        "more detail",
+        "generic",
+        "incomplete",
+    ]
+    if any(marker in calibration_text for marker in detail_gap_markers):
+        adjustments = judge.setdefault("calibration_adjustments", [])
+        if judge["completeness_score"] > 3:
+            judge["completeness_score"] = 3
+            adjustments.append("capped_completeness_for_detail_gap")
+        if judge["overall_score"] > 3:
+            judge["overall_score"] = 3
+            adjustments.append("capped_overall_for_detail_gap")
+        if "incomplete_answer" not in judge["failure_modes"]:
+            judge["failure_modes"].append("incomplete_answer")
+        if judge["verdict"] == "pass":
+            judge["verdict"] = "partial"
+    return judge
 
 
 def _citations_from_hits(hits: list[dict]) -> list[dict]:
@@ -97,6 +229,8 @@ def _citations_from_hits(hits: list[dict]) -> list[dict]:
                 "page_start": meta.get("page_start"),
                 "page_end": meta.get("page_end"),
                 "score": hit["score"],
+                "vector_score": hit.get("vector_score"),
+                "metadata_boost": hit.get("metadata_boost"),
             }
         )
     return citations
@@ -116,6 +250,8 @@ def _evidence_from_hits(hits: list[dict]) -> list[dict]:
                 "page_start": meta.get("page_start"),
                 "page_end": meta.get("page_end"),
                 "score": hit["score"],
+                "vector_score": hit.get("vector_score"),
+                "metadata_boost": hit.get("metadata_boost"),
             }
         )
     return evidence
@@ -127,6 +263,8 @@ def answer_question(
     strategy: str,
     top_k: int,
     run_judge: bool = False,
+    metadata_rerank_enabled: bool | None = None,
+    session_id: int | None = None,
 ) -> dict:
     if strategy not in VALID_STRATEGIES:
         raise ValueError(f"Unsupported chunking strategy: {strategy}")
@@ -138,7 +276,13 @@ def answer_question(
     embedding_result = openai_service.embed_texts_with_metadata([question])
     query_embedding = embedding_result["embeddings"][0]
     vector_start = perf_counter()
-    hits = vector_store.query(strategy, query_embedding=query_embedding, top_k=top_k)
+    hits = vector_store.query(
+        strategy,
+        query_embedding=query_embedding,
+        top_k=top_k,
+        query_text=question,
+        metadata_rerank_enabled=metadata_rerank_enabled,
+    )
     vector_query_latency_ms = _elapsed_ms(vector_start)
     best_score = hits[0]["score"] if hits else 0.0
 
@@ -156,7 +300,7 @@ def answer_question(
             refused = True
         if run_judge:
             judge_result = openai_service.judge_json_with_metadata(_build_judge_prompt(question, answer, hits))
-            judge = judge_result["judge"]
+            judge = _normalise_judge(judge_result["judge"])
 
     citations = _citations_from_hits(hits)
     evidence = _evidence_from_hits(hits)
@@ -171,10 +315,11 @@ def answer_question(
         )
 
     with get_connection() as conn:
+        chat_session_id = ensure_chat_session(conn, user_id, session_id, question)
         cur = conn.execute(
             """
             INSERT INTO chat_logs (
-                user_id, question, answer, chunking_strategy, top_k, run_judge,
+                session_id, user_id, question, answer, chunking_strategy, top_k, run_judge,
                 retrieved_count, citations_json, evidence_json, judge_json,
                 retrieval_score, refused, embedding_model, generation_model,
                 judge_model, embedding_latency_ms, vector_query_latency_ms,
@@ -183,9 +328,10 @@ def answer_question(
                 generation_total_tokens, judge_prompt_tokens,
                 judge_completion_tokens, judge_total_tokens, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                chat_session_id,
                 user_id,
                 question,
                 answer,
@@ -216,9 +362,11 @@ def answer_question(
             ),
         )
         chat_log_id = cur.lastrowid
+        touch_chat_session(conn, chat_session_id)
 
     return {
         "chat_log_id": chat_log_id,
+        "session_id": chat_session_id,
         "question": question,
         "answer": answer,
         "chunking_strategy": strategy,
@@ -229,6 +377,9 @@ def answer_question(
         "refused": refused,
         "top_k": top_k,
         "run_judge": run_judge,
+        "metadata_rerank_enabled": metadata_rerank_enabled
+        if metadata_rerank_enabled is not None
+        else settings.metadata_rerank_enabled,
         "retrieved_count": len(hits),
         "latency_ms": {
             "embedding": embedding_result["duration_ms"],

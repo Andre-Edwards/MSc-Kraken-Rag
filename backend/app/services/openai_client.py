@@ -56,15 +56,20 @@ class OpenAIService:
         messages: list[dict[str, str]],
         model: str | None = None,
         temperature: float = 0.1,
+        response_format: dict[str, str] | None = None,
+        max_tokens: int = 700,
     ) -> dict[str, Any]:
         start = perf_counter()
+        request_args: dict[str, Any] = {
+            "model": model or settings.openai_generation_model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if response_format is not None:
+            request_args["response_format"] = response_format
         try:
-            response = self.client.chat.completions.create(
-                model=model or settings.openai_generation_model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=700,
-            )
+            response = self.client.chat.completions.create(**request_args)
         except Exception as exc:
             self._handle_openai_error(exc)
         usage = response.usage
@@ -85,12 +90,17 @@ class OpenAIService:
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a strict RAG evaluation judge. Return valid JSON only. Do not be generous.",
+                    "content": (
+                        "You are a strict but calibrated RAG evaluation judge. "
+                        "Return valid JSON only. Use the full scoring scale; do not default to all high or all low scores."
+                    ),
                 },
                 {"role": "user", "content": prompt},
             ],
             model=settings.openai_judge_model or settings.openai_generation_model,
             temperature=0.0,
+            response_format={"type": "json_object"},
+            max_tokens=1500,
         )
         content = result["content"]
         try:

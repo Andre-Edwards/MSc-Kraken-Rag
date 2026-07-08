@@ -30,6 +30,7 @@ import {
   deleteChatHistoryItem,
   getDocuments,
   getChatHistory,
+  getChatSession,
   getRetrievalSettings,
   getStatus,
   getToken,
@@ -42,7 +43,16 @@ import {
   updateRetrievalSettings,
   uploadDocuments,
 } from './api';
-import type { ChatHistoryItem, ChatResponse, DocumentItem, RetrievalSettings, StatusResponse, Strategy, User } from './types';
+import type {
+  ChatHistoryItem,
+  ChatHistorySession,
+  ChatResponse,
+  DocumentItem,
+  RetrievalSettings,
+  StatusResponse,
+  Strategy,
+  User,
+} from './types';
 
 interface ConversationItem {
   id: string;
@@ -101,12 +111,13 @@ function formatRecentDate(value: string) {
 function historyItemToResponse(item: ChatHistoryItem): ChatResponse {
   return {
     chat_log_id: item.id,
+    session_id: item.session_id,
     question: item.question,
     answer: item.answer,
     chunking_strategy: item.chunking_strategy,
     citations: item.citations,
     evidence: item.evidence ?? [],
-    judge: null,
+    judge: item.judge ?? null,
     retrieval_score: item.retrieval_score,
     refused: item.refused,
     top_k: item.top_k,
@@ -257,11 +268,12 @@ export function App() {
   const [strategy, setStrategy] = useState<Strategy>('structure_aware');
   const [topK, setTopK] = useState(5);
   const [runJudge, setRunJudge] = useState(false);
+  const [metadataRerank, setMetadataRerank] = useState(true);
   const [retrievalSettings, setRetrievalSettings] = useState<RetrievalSettings | null>(null);
   const [question, setQuestion] = useState('');
   const [conversation, setConversation] = useState<ConversationItem[]>([]);
-  const [recentChats, setRecentChats] = useState<ChatHistoryItem[]>([]);
-  const [activeHistoryId, setActiveHistoryId] = useState<number | null>(null);
+  const [recentChats, setRecentChats] = useState<ChatHistorySession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [activeResponse, setActiveResponse] = useState<ChatResponse | null>(null);
   const [loadingAnswer, setLoadingAnswer] = useState(false);
   const [indexing, setIndexing] = useState(false);
@@ -312,6 +324,7 @@ export function App() {
     setStrategy(settings.chunking_strategy);
     setTopK(settings.top_k);
     setRunJudge(settings.run_judge);
+    setMetadataRerank(settings.metadata_rerank_enabled);
   }
 
   async function loadRetrievalSettings() {
@@ -416,9 +429,9 @@ export function App() {
     setConversation((items) => [...items, userItem]);
 
     try {
-      const response = await askQuestion(trimmed);
+      const response = await askQuestion(trimmed, activeSessionId);
       setActiveResponse(response);
-      setActiveHistoryId(response.chat_log_id);
+      setActiveSessionId(response.session_id);
       setShowEvidencePanel(true);
       setConversation((items) => [
         ...items,
@@ -446,7 +459,7 @@ export function App() {
     setRetrievalSettings(null);
     setConversation([]);
     setRecentChats([]);
-    setActiveHistoryId(null);
+    setActiveSessionId(null);
     setActiveResponse(null);
     setShowRecentChatsPanel(false);
     setShowAdminDashboardPanel(false);
@@ -458,7 +471,7 @@ export function App() {
   function resetConversation() {
     setConversation([]);
     setActiveResponse(null);
-    setActiveHistoryId(null);
+    setActiveSessionId(null);
     setQuestion('');
     setFeedbackMode('closed');
     setFeedbackComment('');
@@ -472,21 +485,27 @@ export function App() {
     setShowUserMenu(false);
   }
 
-  function openRecentChat(item: ChatHistoryItem) {
-    const response = historyItemToResponse(item);
-    setActiveResponse(response);
-    setActiveHistoryId(item.id);
+  async function openRecentChat(item: ChatHistorySession) {
+    const result = await getChatSession(item.id);
+    const restoredConversation = result.items.flatMap((historyItem) => {
+      const response = historyItemToResponse(historyItem);
+      return [
+        { id: `history-question-${historyItem.id}`, role: 'user' as const, text: historyItem.question },
+        { id: `history-answer-${historyItem.id}`, role: 'assistant' as const, text: historyItem.answer, response },
+      ];
+    });
+    const responseItems = restoredConversation.filter((entry) => entry.role === 'assistant' && entry.response);
+    const lastResponse = responseItems.length > 0 ? responseItems[responseItems.length - 1].response ?? null : null;
+    setActiveResponse(lastResponse);
+    setActiveSessionId(item.id);
     setShowEvidencePanel(true);
-    setConversation([
-      { id: `history-question-${item.id}`, role: 'user', text: item.question },
-      { id: `history-answer-${item.id}`, role: 'assistant', text: item.answer, response },
-    ]);
+    setConversation(restoredConversation);
   }
 
-  async function handleDeleteRecentChat(chatLogId: number) {
-    await deleteChatHistoryItem(chatLogId);
-    setRecentChats((items) => items.filter((item) => item.id !== chatLogId));
-    if (activeHistoryId === chatLogId) {
+  async function handleDeleteRecentChat(sessionId: number) {
+    await deleteChatHistoryItem(sessionId);
+    setRecentChats((items) => items.filter((item) => item.id !== sessionId));
+    if (activeSessionId === sessionId) {
       resetConversation();
     }
   }
@@ -612,6 +631,14 @@ export function App() {
             />
             LLM-as-judge validation
           </label>
+          <label className="switchRow">
+            <input
+              type="checkbox"
+              checked={metadataRerank}
+              onChange={(event) => handleRetrievalSettingsUpdate({ metadata_rerank_enabled: event.target.checked })}
+            />
+            Metadata reranking
+          </label>
         </section>
 
         <section className="controlSection documentsList">
@@ -679,11 +706,14 @@ export function App() {
             {recentChats.slice(0, 12).map((item) => (
               <div
                 key={item.id}
-                className={activeHistoryId === item.id ? 'recentChatItem active' : 'recentChatItem'}
+                className={activeSessionId === item.id ? 'recentChatItem active' : 'recentChatItem'}
               >
                 <button className="recentChatOpen" onClick={() => openRecentChat(item)}>
-                  <span>{item.question}</span>
-                  <em>{formatRecentDate(item.created_at)}</em>
+                  <span>{item.title}</span>
+                  <em>
+                    {item.message_count} {item.message_count === 1 ? 'question' : 'questions'} |{' '}
+                    {formatRecentDate(item.updated_at)}
+                  </em>
                 </button>
                 <button
                   className="historyIconButton"

@@ -50,8 +50,18 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS chat_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS chat_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER,
                 user_id INTEGER NOT NULL,
                 question TEXT NOT NULL,
                 answer TEXT NOT NULL,
@@ -79,6 +89,7 @@ def init_db() -> None:
                 judge_completion_tokens INTEGER,
                 judge_total_tokens INTEGER,
                 created_at TEXT NOT NULL,
+                FOREIGN KEY(session_id) REFERENCES chat_sessions(id),
                 FOREIGN KEY(user_id) REFERENCES users(id)
             );
 
@@ -102,6 +113,7 @@ def init_db() -> None:
             """
         )
         _ensure_columns(conn)
+        _backfill_chat_sessions(conn)
         _seed_app_settings(conn)
 
 
@@ -116,6 +128,7 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         row["name"] for row in conn.execute("PRAGMA table_info(chat_logs)").fetchall()
     }
     chat_log_additions = {
+        "session_id": "INTEGER",
         "top_k": "INTEGER",
         "run_judge": "INTEGER NOT NULL DEFAULT 0",
         "retrieved_count": "INTEGER",
@@ -145,11 +158,80 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE feedback ADD COLUMN feedback_type TEXT")
 
 
+def _chat_title(question: str) -> str:
+    title = " ".join(question.split()).strip()
+    if not title:
+        return "New chat"
+    return title[:77] + "..." if len(title) > 80 else title
+
+
+def _backfill_chat_sessions(conn: sqlite3.Connection) -> None:
+    rows = conn.execute(
+        """
+        SELECT id, user_id, question, created_at
+        FROM chat_logs
+        WHERE session_id IS NULL
+        ORDER BY id
+        """
+    ).fetchall()
+    for row in rows:
+        cur = conn.execute(
+            """
+            INSERT INTO chat_sessions (user_id, title, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                row["user_id"],
+                _chat_title(row["question"]),
+                row["created_at"],
+                row["created_at"],
+            ),
+        )
+        conn.execute(
+            "UPDATE chat_logs SET session_id = ? WHERE id = ?",
+            (cur.lastrowid, row["id"]),
+        )
+
+
+def ensure_chat_session(
+    conn: sqlite3.Connection,
+    user_id: int,
+    session_id: int | None,
+    question: str,
+) -> int:
+    if session_id is not None:
+        row = conn.execute(
+            "SELECT id FROM chat_sessions WHERE id = ? AND user_id = ?",
+            (session_id, user_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Chat session not found")
+        return int(row["id"])
+
+    now = utc_now()
+    cur = conn.execute(
+        """
+        INSERT INTO chat_sessions (user_id, title, created_at, updated_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (user_id, _chat_title(question), now, now),
+    )
+    return int(cur.lastrowid)
+
+
+def touch_chat_session(conn: sqlite3.Connection, session_id: int) -> None:
+    conn.execute(
+        "UPDATE chat_sessions SET updated_at = ? WHERE id = ?",
+        (utc_now(), session_id),
+    )
+
+
 def _seed_app_settings(conn: sqlite3.Connection) -> None:
     defaults = {
         "retrieval.chunking_strategy": "structure_aware",
         "retrieval.top_k": "5",
         "retrieval.run_judge": "false",
+        "retrieval.metadata_rerank_enabled": "true" if settings.metadata_rerank_enabled else "false",
     }
     now = utc_now()
     for key, value in defaults.items():
@@ -171,7 +253,8 @@ def get_retrieval_settings() -> dict:
             WHERE key IN (
                 'retrieval.chunking_strategy',
                 'retrieval.top_k',
-                'retrieval.run_judge'
+                'retrieval.run_judge',
+                'retrieval.metadata_rerank_enabled'
             )
             """
         ).fetchall()
@@ -180,6 +263,10 @@ def get_retrieval_settings() -> dict:
         "chunking_strategy": values.get("retrieval.chunking_strategy", "structure_aware"),
         "top_k": int(values.get("retrieval.top_k", "5")),
         "run_judge": values.get("retrieval.run_judge", "false").lower() == "true",
+        "metadata_rerank_enabled": values.get(
+            "retrieval.metadata_rerank_enabled",
+            "true" if settings.metadata_rerank_enabled else "false",
+        ).lower() == "true",
     }
 
 
@@ -187,11 +274,13 @@ def update_retrieval_settings(
     chunking_strategy: str,
     top_k: int,
     run_judge: bool,
+    metadata_rerank_enabled: bool,
 ) -> dict:
     updates = {
         "retrieval.chunking_strategy": chunking_strategy,
         "retrieval.top_k": str(top_k),
         "retrieval.run_judge": "true" if run_judge else "false",
+        "retrieval.metadata_rerank_enabled": "true" if metadata_rerank_enabled else "false",
     }
     now = utc_now()
     with get_connection() as conn:

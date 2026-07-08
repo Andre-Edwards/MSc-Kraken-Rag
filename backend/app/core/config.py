@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     min_retrieval_score: float = 0.18
     max_context_chunks: int = 5
     max_context_chars_per_chunk: int = 1800
+    metadata_rerank_enabled: bool = True
+    metadata_rerank_candidate_multiplier: int = 4
+    metadata_title_boost: float = 0.22
+    metadata_section_boost: float = 0.08
 
     cors_origins: str = (
         "http://127.0.0.1:5173,"

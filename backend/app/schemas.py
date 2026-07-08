@@ -36,12 +36,14 @@ class ChatRequest(BaseModel):
     chunking_strategy: str = "structure_aware"
     top_k: int = Field(default=5, ge=1, le=10)
     run_judge: bool = False
+    session_id: int | None = None
 
 
 class RetrievalSettings(BaseModel):
     chunking_strategy: str = "structure_aware"
     top_k: int = Field(default=5, ge=1, le=10)
     run_judge: bool = False
+    metadata_rerank_enabled: bool = True
 
 
 class FeedbackRequest(BaseModel):

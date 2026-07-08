@@ -11,6 +11,7 @@ export interface RetrievalSettings {
   chunking_strategy: Strategy;
   top_k: number;
   run_judge: boolean;
+  metadata_rerank_enabled: boolean;
 }
 
 export interface Citation {
@@ -22,6 +23,8 @@ export interface Citation {
   page_start: number;
   page_end: number;
   score: number;
+  vector_score?: number | null;
+  metadata_boost?: number | null;
 }
 
 export interface Evidence extends Citation {
@@ -30,6 +33,7 @@ export interface Evidence extends Citation {
 
 export interface ChatResponse {
   chat_log_id: number;
+  session_id: number;
   question: string;
   answer: string;
   chunking_strategy: Strategy;
@@ -40,6 +44,7 @@ export interface ChatResponse {
   refused: boolean;
   top_k?: number;
   run_judge?: boolean;
+  metadata_rerank_enabled?: boolean;
   retrieved_count?: number;
   latency_ms?: {
     embedding?: number | null;
@@ -57,11 +62,13 @@ export interface ChatResponse {
 
 export interface ChatHistoryItem {
   id: number;
+  session_id: number;
   question: string;
   answer: string;
   chunking_strategy: Strategy;
   citations: Citation[];
   evidence?: Evidence[];
+  judge?: Record<string, unknown> | null;
   retrieval_score: number;
   refused: boolean;
   top_k?: number;
@@ -76,6 +83,15 @@ export interface ChatHistoryItem {
   judge_latency_ms?: number | null;
   total_latency_ms?: number | null;
   created_at: string;
+}
+
+export interface ChatHistorySession {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  latest_question?: string | null;
 }
 
 export interface StatusResponse {

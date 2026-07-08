@@ -1,6 +1,7 @@
 backend/.env
 backend/.venv/
 backend/storage/
+backend/evaluation/
 frontend/node_modules/
 frontend/dist/
 docs/

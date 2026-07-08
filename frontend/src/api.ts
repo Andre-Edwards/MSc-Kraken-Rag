@@ -1,4 +1,5 @@
 import type {
+  ChatHistorySession,
   ChatHistoryItem,
   ChatResponse,
   DocumentItem,
@@ -87,18 +88,23 @@ export async function ingest(force = false): Promise<{ counts: Record<Strategy, 
 
 export async function askQuestion(
   question: string,
+  session_id?: number | null,
   chunking_strategy?: Strategy,
   top_k?: number,
   run_judge?: boolean,
 ): Promise<ChatResponse> {
   return request('/api/chat/query', {
     method: 'POST',
-    body: JSON.stringify({ question, chunking_strategy, top_k, run_judge }),
+    body: JSON.stringify({ question, session_id, chunking_strategy, top_k, run_judge }),
   });
 }
 
-export async function getChatHistory(): Promise<{ items: ChatHistoryItem[] }> {
+export async function getChatHistory(): Promise<{ items: ChatHistorySession[] }> {
   return request('/api/chat/history');
+}
+
+export async function getChatSession(sessionId: number): Promise<{ session: ChatHistorySession; items: ChatHistoryItem[] }> {
+  return request(`/api/chat/history/${sessionId}`);
 }
 
 export async function deleteChatHistoryItem(chat_log_id: number): Promise<{ ok: boolean; deleted: number }> {

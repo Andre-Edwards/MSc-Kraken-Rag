@@ -22,14 +22,31 @@ def _decode_json(value: str | None) -> object | None:
     return json.loads(value)
 
 
+def _decode_chat_row(row: dict) -> dict:
+    item = dict(row)
+    item["citations"] = _decode_json(item.pop("citations_json"))
+    item["evidence"] = _decode_json(item.pop("evidence_json"))
+    item["judge"] = _decode_json(item.pop("judge_json"))
+    return item
+
+
 @router.post("/query")
 def query(payload: ChatRequest, user: dict = Depends(get_current_user)) -> dict:
     retrieval_settings = get_retrieval_settings()
     strategy = retrieval_settings["chunking_strategy"]
     top_k = retrieval_settings["top_k"]
     run_judge = retrieval_settings["run_judge"]
+    metadata_rerank_enabled = retrieval_settings["metadata_rerank_enabled"]
     if strategy not in VALID_STRATEGIES:
         raise HTTPException(status_code=400, detail="Invalid chunking strategy")
+    if payload.session_id is not None:
+        with get_connection() as conn:
+            session = conn.execute(
+                "SELECT id FROM chat_sessions WHERE id = ? AND user_id = ?",
+                (payload.session_id, user["id"]),
+            ).fetchone()
+        if session is None:
+            raise HTTPException(status_code=404, detail="Chat session not found")
     try:
         return answer_question(
             user_id=user["id"],
@@ -37,6 +54,8 @@ def query(payload: ChatRequest, user: dict = Depends(get_current_user)) -> dict:
             strategy=strategy,
             top_k=top_k,
             run_judge=run_judge,
+            metadata_rerank_enabled=metadata_rerank_enabled,
+            session_id=payload.session_id,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -47,26 +66,58 @@ def history(user: dict = Depends(get_current_user)) -> dict:
     with get_connection() as conn:
         rows = conn.execute(
             """
-            SELECT id, question, answer, chunking_strategy, citations_json, evidence_json,
-                   retrieval_score, refused, top_k, run_judge, retrieved_count,
+            SELECT s.id, s.title, s.created_at, s.updated_at,
+                   COUNT(l.id) AS message_count,
+                   (
+                       SELECT question
+                       FROM chat_logs latest
+                       WHERE latest.session_id = s.id
+                       ORDER BY latest.id DESC
+                       LIMIT 1
+                   ) AS latest_question
+            FROM chat_sessions s
+            JOIN chat_logs l ON l.session_id = s.id
+            WHERE s.user_id = ?
+            GROUP BY s.id
+            ORDER BY s.updated_at DESC
+            LIMIT 30
+            """,
+            (user["id"],),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@router.get("/history/{session_id}")
+def history_session(session_id: int, user: dict = Depends(get_current_user)) -> dict:
+    with get_connection() as conn:
+        session = conn.execute(
+            """
+            SELECT id, title, created_at, updated_at
+            FROM chat_sessions
+            WHERE id = ? AND user_id = ?
+            """,
+            (session_id, user["id"]),
+        ).fetchone()
+        if session is None:
+            raise HTTPException(status_code=404, detail="Chat session not found")
+        rows = conn.execute(
+            """
+            SELECT id, session_id, question, answer, chunking_strategy, citations_json, evidence_json,
+                   judge_json, retrieval_score, refused, top_k, run_judge, retrieved_count,
                    embedding_model, generation_model, judge_model,
                    embedding_latency_ms, vector_query_latency_ms,
                    generation_latency_ms, judge_latency_ms, total_latency_ms,
                    created_at
             FROM chat_logs
-            WHERE user_id = ?
-            ORDER BY id DESC
-            LIMIT 30
+            WHERE session_id = ? AND user_id = ?
+            ORDER BY id ASC
             """,
-            (user["id"],),
+            (session_id, user["id"]),
         ).fetchall()
-    items = []
-    for row in rows:
-        item = dict(row)
-        item["citations"] = _decode_json(item.pop("citations_json"))
-        item["evidence"] = _decode_json(item.pop("evidence_json"))
-        items.append(item)
-    return {"items": items}
+    return {
+        "session": dict(session),
+        "items": [_decode_chat_row(dict(row)) for row in rows],
+    }
 
 
 @router.delete("/history")
@@ -82,6 +133,7 @@ def clear_history(user: dict = Depends(get_current_user)) -> dict:
             (user["id"],),
         )
         cur = conn.execute("DELETE FROM chat_logs WHERE user_id = ?", (user["id"],))
+        conn.execute("DELETE FROM chat_sessions WHERE user_id = ?", (user["id"],))
     return {"ok": True, "deleted": cur.rowcount}
 
 
@@ -89,14 +141,26 @@ def clear_history(user: dict = Depends(get_current_user)) -> dict:
 def delete_history_item(chat_log_id: int, user: dict = Depends(get_current_user)) -> dict:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id FROM chat_logs WHERE id = ? AND user_id = ?",
+            "SELECT id FROM chat_sessions WHERE id = ? AND user_id = ?",
             (chat_log_id, user["id"]),
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Chat not found")
-        conn.execute("DELETE FROM feedback WHERE chat_log_id = ?", (chat_log_id,))
-        conn.execute("DELETE FROM chat_logs WHERE id = ? AND user_id = ?", (chat_log_id, user["id"]))
-    return {"ok": True, "deleted": 1}
+        conn.execute(
+            """
+            DELETE FROM feedback
+            WHERE chat_log_id IN (
+                SELECT id FROM chat_logs WHERE session_id = ? AND user_id = ?
+            )
+            """,
+            (chat_log_id, user["id"]),
+        )
+        cur = conn.execute(
+            "DELETE FROM chat_logs WHERE session_id = ? AND user_id = ?",
+            (chat_log_id, user["id"]),
+        )
+        conn.execute("DELETE FROM chat_sessions WHERE id = ? AND user_id = ?", (chat_log_id, user["id"]))
+    return {"ok": True, "deleted": cur.rowcount}
 
 
 @router.post("/feedback")
@@ -139,6 +203,7 @@ def export_logs(
                 "SELECT id, email, full_name, role, created_at FROM users ORDER BY id"
             ).fetchall()
         ]
+        chat_sessions = [dict(row) for row in conn.execute("SELECT * FROM chat_sessions ORDER BY id").fetchall()]
         chat_logs = [dict(row) for row in conn.execute("SELECT * FROM chat_logs ORDER BY id").fetchall()]
         feedback_rows = [dict(row) for row in conn.execute("SELECT * FROM feedback ORDER BY id").fetchall()]
 
@@ -150,6 +215,7 @@ def export_logs(
     return {
         "exported_at": utc_now(),
         "users": users,
+        "chat_sessions": chat_sessions,
         "chat_logs": chat_logs,
         "feedback": feedback_rows,
     }

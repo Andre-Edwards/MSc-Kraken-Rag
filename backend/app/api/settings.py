@@ -27,5 +27,6 @@ def update_settings(
         chunking_strategy=payload.chunking_strategy,
         top_k=payload.top_k,
         run_judge=payload.run_judge,
+        metadata_rerank_enabled=payload.metadata_rerank_enabled,
     )
     return RetrievalSettings(**settings)

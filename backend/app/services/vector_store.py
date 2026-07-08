@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import chromadb
@@ -12,6 +13,98 @@ COLLECTION_BY_STRATEGY = {
     "fixed_size": "kraken_fixed_size",
     "structure_aware": "kraken_structure_aware",
 }
+
+SEARCH_STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "about",
+    "by",
+    "does",
+    "for",
+    "from",
+    "how",
+    "in",
+    "is",
+    "it",
+    "of",
+    "on",
+    "or",
+    "say",
+    "says",
+    "the",
+    "to",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "why",
+    "with",
+}
+
+
+def _normalise_token(token: str) -> str:
+    token = token.lower().strip()
+    if len(token) > 4 and token.endswith("ies"):
+        return f"{token[:-3]}y"
+    if len(token) > 3 and token.endswith("s"):
+        return token[:-1]
+    return token
+
+
+def _metadata_token_list(value: str | None) -> list[str]:
+    if not value:
+        return []
+    cleaned = re.sub(r"\.pdf$", "", value, flags=re.I)
+    tokens = re.findall(r"[a-zA-Z0-9]+", cleaned.lower())
+    return [
+        _normalise_token(token)
+        for token in tokens
+        if token and token not in SEARCH_STOPWORDS
+    ]
+
+
+def _metadata_tokens(value: str | None) -> set[str]:
+    return set(_metadata_token_list(value))
+
+
+def _normalised_phrase(value: str | None) -> str:
+    return " ".join(_metadata_token_list(value))
+
+
+def _overlap_ratio(query_tokens: set[str], metadata_tokens: set[str]) -> float:
+    if not query_tokens or not metadata_tokens:
+        return 0.0
+    return len(query_tokens & metadata_tokens) / len(metadata_tokens)
+
+
+def _metadata_boost(
+    query_text: str | None,
+    metadata: dict[str, Any],
+    metadata_rerank_enabled: bool,
+) -> float:
+    if not metadata_rerank_enabled or not query_text:
+        return 0.0
+
+    query_tokens = _metadata_tokens(query_text)
+    query_phrase = _normalised_phrase(query_text)
+    file_name = metadata.get("file_name")
+    section_title = metadata.get("section_title")
+    title_tokens = _metadata_tokens(file_name)
+    section_tokens = _metadata_tokens(section_title)
+
+    title_overlap = _overlap_ratio(query_tokens, title_tokens)
+    section_overlap = _overlap_ratio(query_tokens, section_tokens)
+    title_phrase = _normalised_phrase(file_name)
+    exact_title_match = bool(title_phrase and title_phrase in query_phrase)
+
+    title_boost = settings.metadata_title_boost * title_overlap
+    if exact_title_match:
+        title_boost = settings.metadata_title_boost
+    section_boost = settings.metadata_section_boost * section_overlap
+    return min(settings.metadata_title_boost + settings.metadata_section_boost, title_boost + section_boost)
 
 
 class VectorStore:
@@ -50,11 +143,30 @@ class VectorStore:
             embeddings=embeddings,
         )
 
-    def query(self, strategy: str, query_embedding: list[float], top_k: int) -> list[dict[str, Any]]:
+    def query(
+        self,
+        strategy: str,
+        query_embedding: list[float],
+        top_k: int,
+        query_text: str | None = None,
+        metadata_rerank_enabled: bool | None = None,
+    ) -> list[dict[str, Any]]:
         collection = self.get_collection(strategy)
+        collection_count = collection.count()
+        if collection_count == 0:
+            return []
+        use_metadata_rerank = (
+            settings.metadata_rerank_enabled
+            if metadata_rerank_enabled is None
+            else metadata_rerank_enabled
+        )
+        candidate_k = top_k
+        if use_metadata_rerank and query_text:
+            candidate_k = max(top_k, top_k * settings.metadata_rerank_candidate_multiplier)
+            candidate_k = min(candidate_k, collection_count)
         result = collection.query(
             query_embeddings=[query_embedding],
-            n_results=top_k,
+            n_results=candidate_k,
             include=["documents", "metadatas", "distances"],
         )
         hits: list[dict[str, Any]] = []
@@ -63,17 +175,22 @@ class VectorStore:
         metadatas = result.get("metadatas", [[]])[0]
         distances = result.get("distances", [[]])[0]
         for hit_id, document, metadata, distance in zip(ids, documents, metadatas, distances):
-            score = max(0.0, 1.0 - float(distance))
+            vector_score = max(0.0, 1.0 - float(distance))
+            metadata_boost = _metadata_boost(query_text, metadata, use_metadata_rerank)
+            score = min(1.0, vector_score + metadata_boost)
             hits.append(
                 {
                     "chunk_id": hit_id,
                     "text": document,
                     "metadata": metadata,
                     "distance": float(distance),
+                    "vector_score": vector_score,
+                    "metadata_boost": metadata_boost,
                     "score": score,
                 }
             )
-        return hits
+        hits.sort(key=lambda hit: hit["score"], reverse=True)
+        return hits[:top_k]
 
     def count(self, strategy: str) -> int:
         return self.get_collection(strategy).count()
