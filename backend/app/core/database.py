@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
 from app.core.config import settings
@@ -105,6 +105,43 @@ def init_db() -> None:
                 FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
             );
 
+            CREATE TABLE IF NOT EXISTS human_audits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                chat_log_id INTEGER NOT NULL,
+                groundedness_score INTEGER NOT NULL,
+                citation_score INTEGER NOT NULL,
+                relevance_score INTEGER NOT NULL,
+                completeness_score INTEGER NOT NULL,
+                clarity_score INTEGER NOT NULL,
+                overall_verdict TEXT NOT NULL,
+                issue_tags_json TEXT NOT NULL,
+                comment TEXT,
+                reviewer_confidence TEXT NOT NULL,
+                llm_judge_json_snapshot TEXT,
+                llm_overall_score INTEGER,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(user_id, chat_log_id),
+                FOREIGN KEY(user_id) REFERENCES users(id),
+                FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS citation_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                chat_log_id INTEGER,
+                citation_label TEXT,
+                chunk_id TEXT,
+                file_name TEXT NOT NULL,
+                page_start INTEGER,
+                page_end INTEGER,
+                source_strategy TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id),
+                FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
+            );
+
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL,
@@ -146,6 +183,11 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         "judge_prompt_tokens": "INTEGER",
         "judge_completion_tokens": "INTEGER",
         "judge_total_tokens": "INTEGER",
+        "corpus_version": "INTEGER",
+        "index_version": "INTEGER",
+        "human_audit_prompted": "INTEGER NOT NULL DEFAULT 0",
+        "human_audit_prompt_reason": "TEXT",
+        "human_audit_query_count": "INTEGER",
     }
     for column, definition in chat_log_additions.items():
         if column not in chat_log_columns:
@@ -232,6 +274,13 @@ def _seed_app_settings(conn: sqlite3.Connection) -> None:
         "retrieval.top_k": "5",
         "retrieval.run_judge": "false",
         "retrieval.metadata_rerank_enabled": "true" if settings.metadata_rerank_enabled else "false",
+        "human_audit.enabled": "false",
+        "human_audit.interval": "5",
+        "human_audit.low_score_threshold": "3",
+        "human_audit.max_per_session": "1",
+        "human_audit.cooldown_minutes": "10",
+        "corpus.version": "1",
+        "index.version": "1",
     }
     now = utc_now()
     for key, value in defaults.items():
@@ -254,7 +303,12 @@ def get_retrieval_settings() -> dict:
                 'retrieval.chunking_strategy',
                 'retrieval.top_k',
                 'retrieval.run_judge',
-                'retrieval.metadata_rerank_enabled'
+                'retrieval.metadata_rerank_enabled',
+                'human_audit.enabled',
+                'human_audit.interval',
+                'human_audit.low_score_threshold',
+                'human_audit.max_per_session',
+                'human_audit.cooldown_minutes'
             )
             """
         ).fetchall()
@@ -267,6 +321,11 @@ def get_retrieval_settings() -> dict:
             "retrieval.metadata_rerank_enabled",
             "true" if settings.metadata_rerank_enabled else "false",
         ).lower() == "true",
+        "human_audit_enabled": values.get("human_audit.enabled", "false").lower() == "true",
+        "human_audit_interval": int(values.get("human_audit.interval", "5")),
+        "human_audit_low_score_threshold": int(values.get("human_audit.low_score_threshold", "3")),
+        "human_audit_max_per_session": int(values.get("human_audit.max_per_session", "1")),
+        "human_audit_cooldown_minutes": int(values.get("human_audit.cooldown_minutes", "10")),
     }
 
 
@@ -275,12 +334,22 @@ def update_retrieval_settings(
     top_k: int,
     run_judge: bool,
     metadata_rerank_enabled: bool,
+    human_audit_enabled: bool,
+    human_audit_interval: int,
+    human_audit_low_score_threshold: int,
+    human_audit_max_per_session: int,
+    human_audit_cooldown_minutes: int,
 ) -> dict:
     updates = {
         "retrieval.chunking_strategy": chunking_strategy,
         "retrieval.top_k": str(top_k),
         "retrieval.run_judge": "true" if run_judge else "false",
         "retrieval.metadata_rerank_enabled": "true" if metadata_rerank_enabled else "false",
+        "human_audit.enabled": "true" if human_audit_enabled else "false",
+        "human_audit.interval": str(human_audit_interval),
+        "human_audit.low_score_threshold": str(human_audit_low_score_threshold),
+        "human_audit.max_per_session": str(human_audit_max_per_session),
+        "human_audit.cooldown_minutes": str(human_audit_cooldown_minutes),
     }
     now = utc_now()
     with get_connection() as conn:
@@ -296,6 +365,170 @@ def update_retrieval_settings(
                 (key, value, now),
             )
     return get_retrieval_settings()
+
+
+def get_corpus_index_versions(conn: sqlite3.Connection) -> dict[str, int]:
+    rows = conn.execute(
+        """
+        SELECT key, value
+        FROM app_settings
+        WHERE key IN ('corpus.version', 'index.version')
+        """
+    ).fetchall()
+    values = {row["key"]: row["value"] for row in rows}
+    return {
+        "corpus_version": int(values.get("corpus.version", "1")),
+        "index_version": int(values.get("index.version", "1")),
+    }
+
+
+def _bump_version(key: str) -> int:
+    with get_connection() as conn:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+        current = int(row["value"]) if row is not None else 1
+        next_value = current + 1
+        conn.execute(
+            """
+            INSERT INTO app_settings (key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            """,
+            (key, str(next_value), utc_now()),
+        )
+    return next_value
+
+
+def bump_corpus_version() -> int:
+    return _bump_version("corpus.version")
+
+
+def bump_index_version() -> int:
+    return _bump_version("index.version")
+
+
+def human_audit_prompt_for_chat(
+    conn: sqlite3.Connection,
+    user_id: int,
+    chat_log_id: int,
+    judge: dict | None,
+) -> dict:
+    rows = conn.execute(
+        """
+        SELECT key, value
+        FROM app_settings
+        WHERE key IN (
+            'human_audit.enabled',
+            'human_audit.interval',
+            'human_audit.low_score_threshold',
+            'human_audit.max_per_session',
+            'human_audit.cooldown_minutes'
+        )
+        """
+    ).fetchall()
+    values = {row["key"]: row["value"] for row in rows}
+    human_audit_enabled = values.get("human_audit.enabled", "false").lower() == "true"
+    interval = int(values.get("human_audit.interval", "5"))
+    low_score_threshold = int(values.get("human_audit.low_score_threshold", "3"))
+    max_per_session = int(values.get("human_audit.max_per_session", "1"))
+    cooldown_minutes = int(values.get("human_audit.cooldown_minutes", "10"))
+
+    if not human_audit_enabled:
+        return {"show": False, "reason": "disabled"}
+
+    existing = conn.execute(
+        "SELECT id FROM human_audits WHERE user_id = ? AND chat_log_id = ?",
+        (user_id, chat_log_id),
+    ).fetchone()
+    if existing is not None:
+        return {"show": False, "reason": "already_reviewed", "reviewed": True}
+
+    chat_log = conn.execute(
+        "SELECT session_id FROM chat_logs WHERE id = ? AND user_id = ?",
+        (chat_log_id, user_id),
+    ).fetchone()
+    session_id = chat_log["session_id"] if chat_log is not None else None
+
+    if session_id is not None:
+        query_count = conn.execute(
+            """
+            SELECT COUNT(*) AS count
+            FROM chat_logs
+            WHERE user_id = ? AND session_id = ?
+            """,
+            (user_id, session_id),
+        ).fetchone()["count"]
+    else:
+        query_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM chat_logs WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()["count"]
+
+    interval_due = interval > 0 and query_count > 0 and query_count % interval == 0
+    llm_overall_score = None
+    if isinstance(judge, dict):
+        try:
+            llm_overall_score = int(judge.get("overall_score"))
+        except (TypeError, ValueError):
+            llm_overall_score = None
+    low_score_due = llm_overall_score is not None and llm_overall_score <= low_score_threshold
+
+    if interval_due and low_score_due:
+        due_reason = "interval_and_low_score"
+    elif interval_due:
+        due_reason = "interval"
+    elif low_score_due:
+        due_reason = "low_score"
+    else:
+        due_reason = "not_due"
+
+    due = interval_due or low_score_due
+    reason = due_reason
+    if due and session_id is not None and max_per_session > 0:
+        session_prompt_count = conn.execute(
+            """
+            SELECT COUNT(*) AS count
+            FROM chat_logs
+            WHERE user_id = ? AND session_id = ? AND human_audit_prompted = 1
+            """,
+            (user_id, session_id),
+        ).fetchone()["count"]
+        if session_prompt_count >= max_per_session:
+            due = False
+            reason = "session_limit"
+
+    if due and cooldown_minutes > 0:
+        last_prompt = conn.execute(
+            """
+            SELECT created_at
+            FROM chat_logs
+            WHERE user_id = ? AND human_audit_prompted = 1 AND id <> ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (user_id, chat_log_id),
+        ).fetchone()
+        if last_prompt is not None:
+            last_prompt_at = datetime.fromisoformat(last_prompt["created_at"])
+            if last_prompt_at.tzinfo is None:
+                last_prompt_at = last_prompt_at.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) - last_prompt_at < timedelta(minutes=cooldown_minutes):
+                due = False
+                reason = "cooldown"
+
+    return {
+        "show": due,
+        "reason": reason,
+        "due_reason": due_reason,
+        "reviewed": False,
+        "query_count": query_count,
+        "interval": interval,
+        "low_score_threshold": low_score_threshold,
+        "max_per_session": max_per_session,
+        "cooldown_minutes": cooldown_minutes,
+        "llm_overall_score": llm_overall_score,
+    }
 
 
 def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: str, role: str = "user") -> None:

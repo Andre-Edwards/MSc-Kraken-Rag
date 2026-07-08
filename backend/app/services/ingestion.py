@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app.core.database import bump_index_version
 from app.core.config import settings
 from app.models import ChunkRecord
 from app.services.chunking.fixed_size import build_fixed_size_chunks
@@ -57,4 +58,5 @@ def ingest_documents(strategies: list[str], force: bool = False) -> dict[str, in
         vector_store.upsert_chunks(strategy, chunks, embeddings)
         counts[strategy] = len(chunks)
 
+    bump_index_version()
     return counts

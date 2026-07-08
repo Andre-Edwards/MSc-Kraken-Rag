@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -7,6 +8,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import require_admin
 from app.core.config import settings
+from app.core.database import bump_corpus_version, bump_index_version, get_connection, get_corpus_index_versions
 from app.services.vector_store import VectorStore
 
 
@@ -28,6 +30,29 @@ def _resolve_pdf_file(file_name: str) -> Path:
             return path
 
     raise HTTPException(status_code=404, detail="Document not found")
+
+
+def _remove_processed_chunks(file_name: str) -> dict[str, int]:
+    removed: dict[str, int] = {}
+    for path in settings.processed_dir.glob("chunks_*.jsonl"):
+        kept: list[str] = []
+        removed_count = 0
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                kept.append(line)
+                continue
+            if record.get("file_name") == file_name:
+                removed_count += 1
+            else:
+                kept.append(line)
+        if removed_count:
+            path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+        removed[path.stem.replace("chunks_", "")] = removed_count
+    return removed
 
 
 @router.get("/file/{file_name}")
@@ -56,11 +81,14 @@ def status(_: dict = Depends(require_admin)) -> dict:
             counts[strategy] = vector_store.count(strategy)
         except Exception:
             counts[strategy] = 0
+    with get_connection() as conn:
+        versions = get_corpus_index_versions(conn)
     return {
         "pdf_dir": str(pdf_dir),
         "pdf_dir_exists": pdf_dir.exists(),
         "openai_key_configured": bool(settings.openai_api_key),
         "index_counts": counts,
+        **versions,
     }
 
 
@@ -87,4 +115,25 @@ async def upload_documents(
         destination.write_bytes(content)
         uploaded.append({"file_name": file_name, "bytes": len(content)})
 
-    return {"ok": True, "uploaded": uploaded, "pdf_dir": str(pdf_dir)}
+    corpus_version = bump_corpus_version()
+    return {"ok": True, "uploaded": uploaded, "pdf_dir": str(pdf_dir), "corpus_version": corpus_version}
+
+
+@router.delete("/{file_name}")
+def delete_document(file_name: str, _: dict = Depends(require_admin)) -> dict:
+    path = _resolve_pdf_file(file_name)
+    deleted_file = {"file_name": path.name, "bytes": path.stat().st_size}
+    path.unlink()
+    vector_deleted = VectorStore().delete_document(path.name)
+    processed_deleted = _remove_processed_chunks(path.name)
+    corpus_version = bump_corpus_version()
+    index_version = bump_index_version()
+    return {
+        "ok": True,
+        "deleted": deleted_file,
+        "vector_chunks_deleted": vector_deleted,
+        "processed_chunks_deleted": processed_deleted,
+        "corpus_version": corpus_version,
+        "index_version": index_version,
+        "pdf_dir": str(settings.resolve_pdf_dir()),
+    }

@@ -44,6 +44,11 @@ class RetrievalSettings(BaseModel):
     top_k: int = Field(default=5, ge=1, le=10)
     run_judge: bool = False
     metadata_rerank_enabled: bool = True
+    human_audit_enabled: bool = False
+    human_audit_interval: int = Field(default=5, ge=0, le=100)
+    human_audit_low_score_threshold: int = Field(default=3, ge=1, le=5)
+    human_audit_max_per_session: int = Field(default=1, ge=0, le=20)
+    human_audit_cooldown_minutes: int = Field(default=10, ge=0, le=1440)
 
 
 class FeedbackRequest(BaseModel):
@@ -51,3 +56,26 @@ class FeedbackRequest(BaseModel):
     feedback_type: str | None = Field(default=None, max_length=40)
     rating: int | None = Field(default=None, ge=1, le=5)
     comment: str | None = None
+
+
+class HumanAuditRequest(BaseModel):
+    chat_log_id: int
+    groundedness_score: int = Field(ge=1, le=5)
+    citation_score: int = Field(ge=1, le=5)
+    relevance_score: int = Field(ge=1, le=5)
+    completeness_score: int = Field(ge=1, le=5)
+    clarity_score: int = Field(ge=1, le=5)
+    overall_verdict: str
+    issue_tags: list[str] = Field(default_factory=list)
+    comment: str | None = None
+    reviewer_confidence: str
+
+
+class CitationClickRequest(BaseModel):
+    chat_log_id: int | None = None
+    citation_label: str | None = Field(default=None, max_length=20)
+    chunk_id: str | None = Field(default=None, max_length=200)
+    file_name: str
+    page_start: int | None = None
+    page_end: int | None = None
+    source_strategy: str | None = Field(default=None, max_length=40)

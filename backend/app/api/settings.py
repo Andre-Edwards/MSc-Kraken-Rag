@@ -28,5 +28,10 @@ def update_settings(
         top_k=payload.top_k,
         run_judge=payload.run_judge,
         metadata_rerank_enabled=payload.metadata_rerank_enabled,
+        human_audit_enabled=payload.human_audit_enabled,
+        human_audit_interval=payload.human_audit_interval,
+        human_audit_low_score_threshold=payload.human_audit_low_score_threshold,
+        human_audit_max_per_session=payload.human_audit_max_per_session,
+        human_audit_cooldown_minutes=payload.human_audit_cooldown_minutes,
     )
     return RetrievalSettings(**settings)

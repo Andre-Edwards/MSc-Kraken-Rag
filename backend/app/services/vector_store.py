@@ -246,3 +246,14 @@ class VectorStore:
 
     def count(self, strategy: str) -> int:
         return self.get_collection(strategy).count()
+
+    def delete_document(self, file_name: str) -> dict[str, int]:
+        deleted: dict[str, int] = {}
+        for strategy in sorted(INDEX_STRATEGIES):
+            collection = self.get_collection(strategy)
+            result = collection.get(where={"file_name": file_name})
+            ids = result.get("ids", [])
+            if ids:
+                collection.delete(ids=ids)
+            deleted[strategy] = len(ids)
+        return deleted

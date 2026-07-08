@@ -5,7 +5,14 @@ from time import perf_counter
 from typing import Any
 
 from app.core.config import settings
-from app.core.database import ensure_chat_session, get_connection, touch_chat_session, utc_now
+from app.core.database import (
+    ensure_chat_session,
+    get_connection,
+    get_corpus_index_versions,
+    human_audit_prompt_for_chat,
+    touch_chat_session,
+    utc_now,
+)
 from app.models import HYBRID_STRATEGY, VALID_STRATEGIES
 from app.services.openai_client import OpenAIService
 from app.services.vector_store import VectorStore
@@ -363,6 +370,7 @@ def answer_question(
 
     with get_connection() as conn:
         chat_session_id = ensure_chat_session(conn, user_id, session_id, question)
+        versions = get_corpus_index_versions(conn)
         cur = conn.execute(
             """
             INSERT INTO chat_logs (
@@ -373,9 +381,10 @@ def answer_question(
                 generation_latency_ms, judge_latency_ms, total_latency_ms,
                 generation_prompt_tokens, generation_completion_tokens,
                 generation_total_tokens, judge_prompt_tokens,
-                judge_completion_tokens, judge_total_tokens, created_at
+                judge_completion_tokens, judge_total_tokens, corpus_version,
+                index_version, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 chat_session_id,
@@ -405,11 +414,29 @@ def answer_question(
                 judge_result["prompt_tokens"] if judge_result else None,
                 judge_result["completion_tokens"] if judge_result else None,
                 judge_result["total_tokens"] if judge_result else None,
+                versions["corpus_version"],
+                versions["index_version"],
                 utc_now(),
             ),
         )
         chat_log_id = cur.lastrowid
         touch_chat_session(conn, chat_session_id)
+        human_audit_prompt = human_audit_prompt_for_chat(conn, user_id, chat_log_id, judge)
+        conn.execute(
+            """
+            UPDATE chat_logs
+            SET human_audit_prompted = ?,
+                human_audit_prompt_reason = ?,
+                human_audit_query_count = ?
+            WHERE id = ?
+            """,
+            (
+                1 if human_audit_prompt.get("show") else 0,
+                human_audit_prompt.get("reason"),
+                human_audit_prompt.get("query_count"),
+                chat_log_id,
+            ),
+        )
 
     return {
         "chat_log_id": chat_log_id,
@@ -428,6 +455,9 @@ def answer_question(
         if metadata_rerank_enabled is not None
         else settings.metadata_rerank_enabled,
         "retrieved_count": len(hits),
+        "human_audit_prompt": human_audit_prompt,
+        "corpus_version": versions["corpus_version"],
+        "index_version": versions["index_version"],
         "latency_ms": {
             "embedding": embedding_result["duration_ms"],
             "vector_query": vector_query_latency_ms,

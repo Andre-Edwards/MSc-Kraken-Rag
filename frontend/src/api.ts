@@ -1,8 +1,11 @@
 import type {
+  AdminMetrics,
   ChatHistorySession,
   ChatHistoryItem,
   ChatResponse,
+  CitationClickPayload,
   DocumentItem,
+  HumanAuditPayload,
   IndexStrategy,
   RetrievalSettings,
   StatusResponse,
@@ -69,6 +72,20 @@ export async function uploadDocuments(files: File[]): Promise<{ uploaded: Docume
   });
 }
 
+export async function deleteDocument(fileName: string): Promise<{
+  ok: boolean;
+  deleted: DocumentItem;
+  vector_chunks_deleted: Record<IndexStrategy, number>;
+  processed_chunks_deleted: Record<string, number>;
+  corpus_version: number;
+  index_version: number;
+  pdf_dir: string;
+}> {
+  return request(`/api/documents/${encodeURIComponent(fileName)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getRetrievalSettings(): Promise<RetrievalSettings> {
   return request('/api/settings/retrieval');
 }
@@ -125,6 +142,24 @@ export async function sendFeedback(chat_log_id: number, rating: number, comment?
     method: 'POST',
     body: JSON.stringify({ chat_log_id, rating, comment, feedback_type }),
   });
+}
+
+export async function sendHumanAudit(payload: HumanAuditPayload) {
+  return request('/api/chat/human-audit', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function trackCitationClick(payload: CitationClickPayload) {
+  return request('/api/chat/citation-click', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAdminMetrics(): Promise<AdminMetrics> {
+  return request('/api/chat/admin-metrics');
 }
 
 export function getDocumentUrl(fileName: string, pageStart?: number) {

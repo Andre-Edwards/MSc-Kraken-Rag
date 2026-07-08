@@ -637,6 +637,12 @@ textarea:focus {
   line-height: 1.45;
 }
 
+.humanAuditSettings {
+  margin-top: 14px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 14px;
+}
+
 .rangeLabel,
 .switchRow {
   display: grid;
@@ -654,10 +660,17 @@ textarea:focus {
 
 .docRow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   padding: 9px 0;
   border-bottom: 1px solid var(--line-soft);
+}
+
+.docRowWrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .docRow span {
@@ -671,6 +684,72 @@ textarea:focus {
   color: var(--muted);
   font-size: 12px;
   font-style: normal;
+}
+
+.docDeleteButton {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: #9b1c1c;
+}
+
+.docDeleteButton:hover {
+  border-color: rgba(220, 38, 38, 0.32);
+  background: #fff1f1;
+}
+
+.docDeleteButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.adminMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adminMetricGrid span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(10, 20, 40, 0.03);
+  padding: 10px;
+}
+
+.adminMetricGrid em {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 750;
+}
+
+.adminMetricGrid strong {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.verdictBreakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.verdictBreakdown span {
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(10, 20, 40, 0.03);
+  padding: 5px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .uploadDrop {
@@ -1172,6 +1251,172 @@ textarea:focus {
   background: transparent;
 }
 
+.humanAuditForm {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(143, 99, 255, 0.28);
+  border-radius: 8px;
+  background: rgba(113, 50, 245, 0.09);
+}
+
+.humanAuditHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.humanAuditHeader strong,
+.auditScoreRow strong {
+  display: block;
+  color: var(--ink);
+}
+
+.humanAuditHeader span,
+.auditScoreRow span,
+.auditGrid em,
+.auditSettingsGrid span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.humanAuditHeader button,
+.humanAuditActions button {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 0 12px;
+  font-weight: 800;
+}
+
+.auditScoreRows {
+  display: grid;
+  gap: 11px;
+}
+
+.auditScoreRow {
+  display: grid;
+  gap: 8px;
+}
+
+.scoreButtons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.scoreButtons button {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-weight: 850;
+}
+
+.scoreButtons button.selected,
+.humanAuditActions button {
+  border-color: var(--kraken-purple);
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+  color: #fff;
+}
+
+.auditGrid,
+.auditSettingsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.auditGrid label,
+.auditSettingsGrid label,
+.auditComment {
+  display: grid;
+  gap: 7px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.auditGrid select,
+.auditSettingsGrid input {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 0 10px;
+  color: #111827;
+  font: inherit;
+}
+
+.auditGrid select option {
+  color: #111827;
+  background: #fff;
+}
+
+.auditSelectField {
+  align-content: start;
+}
+
+.auditSelectField select {
+  width: min(100%, 180px);
+}
+
+.auditSelectField.compact select {
+  width: min(100%, 150px);
+}
+
+.auditIssueTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.auditIssueTags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 6px 9px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.auditIssueTags label.selected {
+  border-color: rgba(113, 50, 245, 0.45);
+  background: rgba(113, 50, 245, 0.16);
+  color: var(--meta-blue);
+}
+
+.humanAuditForm textarea {
+  min-height: 78px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 10px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.humanAuditActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.humanAuditActions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
 .warningText {
   color: #9b341f !important;
   background: #fff1ea !important;
@@ -1586,10 +1831,26 @@ textarea:focus {
 .krakenShell .feedbackRow button,
 .krakenShell .feedbackActions button,
 .krakenShell .inlineFeedback > button,
-.krakenShell .feedbackForm.compact button {
+.krakenShell .feedbackForm.compact button,
+.krakenShell .humanAuditHeader button,
+.krakenShell .scoreButtons button,
+.krakenShell .auditGrid select,
+.krakenShell .auditSettingsGrid input,
+.krakenShell .auditIssueTags label,
+.krakenShell .humanAuditForm textarea {
   border-color: rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.1);
   color: var(--kraken-text);
+}
+
+.krakenShell .auditGrid select {
+  background: #fff;
+  color: #111827;
+}
+
+.krakenShell .auditGrid select option {
+  background: #fff;
+  color: #111827;
 }
 
 .krakenShell .historyActionButton:hover,
@@ -1603,10 +1864,38 @@ textarea:focus {
 }
 
 .krakenShell .secondaryButton,
-.krakenShell .feedbackActions button[type="submit"] {
+.krakenShell .feedbackActions button[type="submit"],
+.krakenShell .scoreButtons button.selected,
+.krakenShell .humanAuditActions button {
   border-color: rgba(143, 99, 255, 0.45);
   background: linear-gradient(135deg, rgba(113, 50, 245, 0.9), rgba(143, 99, 255, 0.9));
   color: #fff;
+}
+
+.krakenShell .humanAuditForm {
+  border-color: rgba(143, 99, 255, 0.34);
+  background: rgba(113, 50, 245, 0.14);
+}
+
+.krakenShell .humanAuditHeader strong,
+.krakenShell .auditScoreRow strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .humanAuditHeader span,
+.krakenShell .auditScoreRow span,
+.krakenShell .auditGrid label,
+.krakenShell .auditGrid em,
+.krakenShell .auditSettingsGrid label,
+.krakenShell .auditSettingsGrid span,
+.krakenShell .auditComment {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .auditIssueTags label.selected {
+  border-color: rgba(143, 99, 255, 0.55);
+  background: rgba(113, 50, 245, 0.24);
+  color: var(--kraken-text);
 }
 
 .krakenShell .notice {
@@ -1661,16 +1950,31 @@ textarea:focus {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
   padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
 }
 
+.krakenShell .docRowWrap {
+  margin-bottom: 8px;
+}
+
 .krakenShell .docRow:hover {
   border-color: rgba(143, 99, 255, 0.54);
   background: rgba(113, 50, 245, 0.22);
+}
+
+.krakenShell .docDeleteButton {
+  border-color: rgba(255, 126, 126, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffb6b6;
+}
+
+.krakenShell .docDeleteButton:hover {
+  border-color: rgba(255, 126, 126, 0.48);
+  background: rgba(239, 68, 68, 0.2);
+  color: #ffe0e0;
 }
 
 .docDownloadIcon {
@@ -1680,6 +1984,21 @@ textarea:focus {
 .krakenShell .docRow em {
   grid-column: 2;
   color: var(--kraken-muted);
+}
+
+.krakenShell .adminMetricGrid span,
+.krakenShell .verdictBreakdown span {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.krakenShell .adminMetricGrid em,
+.krakenShell .verdictBreakdown span {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .adminMetricGrid strong {
+  color: var(--kraken-text);
 }
 
 .showMoreDocsButton {
