@@ -11,6 +11,7 @@ from app.core.database import get_connection, get_retrieval_settings, utc_now
 from app.models import VALID_STRATEGIES
 from app.schemas import ChatRequest, CitationClickRequest, FeedbackRequest, HumanAuditRequest
 from app.services.rag import answer_question
+from app.services.supabase_audit import mirror_audit_event
 
 
 router = APIRouter()
@@ -202,6 +203,7 @@ def delete_history_item(chat_log_id: int, user: dict = Depends(get_current_user)
 
 @router.post("/feedback")
 def feedback(payload: FeedbackRequest, user: dict = Depends(get_current_user)) -> dict:
+    created_at = utc_now()
     with get_connection() as conn:
         cur = conn.execute(
             """
@@ -214,10 +216,25 @@ def feedback(payload: FeedbackRequest, user: dict = Depends(get_current_user)) -
                 payload.feedback_type,
                 payload.rating,
                 payload.comment,
-                utc_now(),
+                created_at,
             ),
         )
-    return {"ok": True, "feedback_id": cur.lastrowid}
+    feedback_id = cur.lastrowid
+    mirror_audit_event(
+        "feedback",
+        {
+            "feedback_id": feedback_id,
+            "chat_log_id": payload.chat_log_id,
+            "feedback_type": payload.feedback_type,
+            "rating": payload.rating,
+            "comment": payload.comment,
+        },
+        local_id=feedback_id,
+        user_id=user["id"],
+        chat_log_id=payload.chat_log_id,
+        created_at=created_at,
+    )
+    return {"ok": True, "feedback_id": feedback_id}
 
 
 @router.post("/human-audit")
@@ -242,6 +259,18 @@ def human_audit(payload: HumanAuditRequest, user: dict = Depends(get_current_use
         "unable_to_judge",
     }
     issue_tags = [tag for tag in payload.issue_tags if tag in allowed_tags]
+    audit_payload = {
+        "chat_log_id": payload.chat_log_id,
+        "groundedness_score": payload.groundedness_score,
+        "citation_score": payload.citation_score,
+        "relevance_score": payload.relevance_score,
+        "completeness_score": payload.completeness_score,
+        "clarity_score": payload.clarity_score,
+        "overall_verdict": verdict,
+        "issue_tags": issue_tags,
+        "comment": payload.comment,
+        "reviewer_confidence": confidence,
+    }
 
     with get_connection() as conn:
         chat_log = conn.execute(
@@ -307,11 +336,24 @@ def human_audit(payload: HumanAuditRequest, user: dict = Depends(get_current_use
             "SELECT id FROM human_audits WHERE user_id = ? AND chat_log_id = ?",
             (user["id"], payload.chat_log_id),
         ).fetchone()
-    return {"ok": True, "human_audit_id": row["id"]}
+    human_audit_id = row["id"]
+    audit_payload["human_audit_id"] = human_audit_id
+    audit_payload["llm_overall_score"] = llm_overall_score
+    audit_payload["llm_judge"] = judge
+    mirror_audit_event(
+        "human_audit",
+        audit_payload,
+        local_id=human_audit_id,
+        user_id=user["id"],
+        chat_log_id=payload.chat_log_id,
+        created_at=now,
+    )
+    return {"ok": True, "human_audit_id": human_audit_id}
 
 
 @router.post("/citation-click")
 def citation_click(payload: CitationClickRequest, user: dict = Depends(get_current_user)) -> dict:
+    created_at = utc_now()
     with get_connection() as conn:
         if payload.chat_log_id is not None:
             row = conn.execute(
@@ -337,10 +379,28 @@ def citation_click(payload: CitationClickRequest, user: dict = Depends(get_curre
                 payload.page_start,
                 payload.page_end,
                 payload.source_strategy,
-                utc_now(),
+                created_at,
             ),
         )
-    return {"ok": True, "citation_event_id": cur.lastrowid}
+    citation_event_id = cur.lastrowid
+    mirror_audit_event(
+        "citation_click",
+        {
+            "citation_event_id": citation_event_id,
+            "chat_log_id": payload.chat_log_id,
+            "citation_label": payload.citation_label,
+            "chunk_id": payload.chunk_id,
+            "file_name": payload.file_name,
+            "page_start": payload.page_start,
+            "page_end": payload.page_end,
+            "source_strategy": payload.source_strategy,
+        },
+        local_id=citation_event_id,
+        user_id=user["id"],
+        chat_log_id=payload.chat_log_id,
+        created_at=created_at,
+    )
+    return {"ok": True, "citation_event_id": citation_event_id}
 
 
 @router.get("/admin-metrics")

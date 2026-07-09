@@ -15,6 +15,7 @@ from app.core.database import (
 )
 from app.models import HYBRID_STRATEGY, VALID_STRATEGIES
 from app.services.openai_client import OpenAIService
+from app.services.supabase_audit import mirror_audit_event
 from app.services.vector_store import VectorStore
 
 
@@ -371,6 +372,7 @@ def answer_question(
     with get_connection() as conn:
         chat_session_id = ensure_chat_session(conn, user_id, session_id, question)
         versions = get_corpus_index_versions(conn)
+        created_at = utc_now()
         cur = conn.execute(
             """
             INSERT INTO chat_logs (
@@ -416,7 +418,7 @@ def answer_question(
                 judge_result["total_tokens"] if judge_result else None,
                 versions["corpus_version"],
                 versions["index_version"],
-                utc_now(),
+                created_at,
             ),
         )
         chat_log_id = cur.lastrowid
@@ -438,7 +440,7 @@ def answer_question(
             ),
         )
 
-    return {
+    response = {
         "chat_log_id": chat_log_id,
         "session_id": chat_session_id,
         "question": question,
@@ -471,3 +473,13 @@ def answer_question(
             "judge": judge_model,
         },
     }
+    mirror_audit_event(
+        "chat_log",
+        response,
+        local_id=chat_log_id,
+        user_id=user_id,
+        session_id=chat_session_id,
+        chat_log_id=chat_log_id,
+        created_at=created_at,
+    )
+    return response

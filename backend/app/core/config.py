@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     testing_account_domain: str = "example.com"
     testing_account_password_prefix: str = "kraken-test-"
     admin_export_token: str | None = None
+    supabase_url: str | None = None
+    supabase_service_role_key: str | None = None
+    supabase_audit_enabled: bool = True
 
     kraken_pdf_dir: Path = Field(default_factory=lambda: PROJECT_ROOT.parent / "kraken_PDFs")
     chroma_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "chroma")
