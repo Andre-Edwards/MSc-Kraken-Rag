@@ -11,6 +11,7 @@ import type {
   StatusResponse,
   Strategy,
   User,
+  WebCrawlResponse,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -59,8 +60,20 @@ export async function getStatus(): Promise<StatusResponse> {
   return request('/api/documents/status');
 }
 
-export async function getDocuments(): Promise<{ documents: DocumentItem[]; pdf_dir: string }> {
+export async function getDocuments(): Promise<{ documents: DocumentItem[]; web_documents?: DocumentItem[]; pdf_dir: string; web_corpus_dir?: string }> {
   return request('/api/documents');
+}
+
+export async function crawlWebCorpus(payload: {
+  seed_urls: string[];
+  allowed_domains?: string[];
+  max_pages: number;
+  max_depth: number;
+}): Promise<WebCrawlResponse> {
+  return request('/api/documents/web-crawl', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function uploadDocuments(files: File[]): Promise<{ uploaded: DocumentItem[]; pdf_dir: string }> {
@@ -165,4 +178,11 @@ export async function getAdminMetrics(): Promise<AdminMetrics> {
 export function getDocumentUrl(fileName: string, pageStart?: number) {
   const pageHash = pageStart ? `#page=${pageStart}` : '';
   return `${API_BASE}/api/documents/file/${encodeURIComponent(fileName)}${pageHash}`;
+}
+
+export function getCitationUrl(citation: { file_name: string; page_start?: number | null; source_path?: string | null }) {
+  if (citation.source_path?.startsWith('http://') || citation.source_path?.startsWith('https://')) {
+    return citation.source_path;
+  }
+  return getDocumentUrl(citation.file_name, citation.page_start ?? undefined);
 }

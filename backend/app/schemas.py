@@ -31,6 +31,26 @@ class IngestResponse(BaseModel):
     counts: dict[str, int]
 
 
+class WebCrawlRequest(BaseModel):
+    seed_urls: list[str] = Field(min_length=1, max_length=20)
+    allowed_domains: list[str] = Field(default_factory=list, max_length=20)
+    max_pages: int = Field(default=25, ge=1, le=100)
+    max_depth: int = Field(default=1, ge=0, le=3)
+
+
+class WebCrawlResponse(BaseModel):
+    ok: bool
+    pages_saved: int
+    visited: int
+    skipped: list[dict[str, str]]
+    output_path: str
+    allowed_domains: list[str]
+    seed_urls: list[str]
+    max_pages: int
+    max_depth: int
+    corpus_version: int
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=2)
     chunking_strategy: str = "structure_aware"

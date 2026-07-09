@@ -24,6 +24,7 @@ export interface Citation {
   label: string;
   chunk_id: string;
   file_name: string;
+  source_path?: string | null;
   document: string;
   section_title: string;
   page_start: number;
@@ -121,6 +122,8 @@ export interface ChatHistorySession {
 export interface StatusResponse {
   pdf_dir: string;
   pdf_dir_exists: boolean;
+  web_corpus_dir?: string;
+  web_pages_count?: number;
   openai_key_configured: boolean;
   index_counts: Record<IndexStrategy, number>;
   corpus_version?: number;
@@ -130,6 +133,21 @@ export interface StatusResponse {
 export interface DocumentItem {
   file_name: string;
   bytes: number;
+  source_type?: 'pdf' | 'web';
+  url?: string;
+}
+
+export interface WebCrawlResponse {
+  ok: boolean;
+  pages_saved: number;
+  visited: number;
+  skipped: Array<{ url: string; reason: string }>;
+  output_path: string;
+  allowed_domains: string[];
+  seed_urls: string[];
+  max_pages: number;
+  max_depth: number;
+  corpus_version: number;
 }
 
 export interface HumanAuditPayload {

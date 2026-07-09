@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.models import ChunkRecord
 from app.services.chunking.fixed_size import build_fixed_size_chunks
 from app.services.chunking.section_aware import build_structure_aware_chunks
-from app.services.document_loader import load_pdf_corpus
+from app.services.document_loader import load_available_corpus
 from app.services.openai_client import OpenAIService
 from app.services.vector_store import VectorStore
 
@@ -30,8 +30,8 @@ def _embed_in_batches(openai_service: OpenAIService, chunks: list[ChunkRecord], 
     return embeddings
 
 
-def build_chunks_for_strategy(strategy: str, pdf_dir: Path) -> list[ChunkRecord]:
-    pages = load_pdf_corpus(pdf_dir)
+def build_chunks_for_strategy(strategy: str, pdf_dir: Path, web_dir: Path | None = None) -> list[ChunkRecord]:
+    pages = load_available_corpus(pdf_dir, web_dir=web_dir)
     if strategy == "fixed_size":
         return build_fixed_size_chunks(pages)
     if strategy == "structure_aware":
@@ -41,8 +41,7 @@ def build_chunks_for_strategy(strategy: str, pdf_dir: Path) -> list[ChunkRecord]
 
 def ingest_documents(strategies: list[str], force: bool = False) -> dict[str, int]:
     pdf_dir = settings.resolve_pdf_dir()
-    if not pdf_dir.exists():
-        raise FileNotFoundError(f"PDF directory does not exist: {pdf_dir}")
+    web_dir = settings.resolve_web_corpus_dir()
 
     vector_store = VectorStore()
     openai_service = OpenAIService()
@@ -52,7 +51,7 @@ def ingest_documents(strategies: list[str], force: bool = False) -> dict[str, in
         if force:
             vector_store.reset_collection(strategy)
 
-        chunks = build_chunks_for_strategy(strategy, pdf_dir)
+        chunks = build_chunks_for_strategy(strategy, pdf_dir, web_dir=web_dir)
         _write_chunks_jsonl(strategy, chunks)
         embeddings = _embed_in_batches(openai_service, chunks)
         vector_store.upsert_chunks(strategy, chunks, embeddings)

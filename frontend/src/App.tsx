@@ -27,8 +27,10 @@ import {
   askQuestion,
   clearChatHistory,
   clearToken,
+  crawlWebCorpus,
   deleteChatHistoryItem,
   deleteDocument,
+  getCitationUrl,
   getDocuments,
   getAdminMetrics,
   getChatHistory,
@@ -651,6 +653,7 @@ export function App() {
   const [booting, setBooting] = useState(true);
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [webDocuments, setWebDocuments] = useState<DocumentItem[]>([]);
   const [adminMetrics, setAdminMetrics] = useState<AdminMetrics | null>(null);
   const [strategy, setStrategy] = useState<Strategy>('structure_aware');
   const [topK, setTopK] = useState(5);
@@ -670,6 +673,10 @@ export function App() {
   const [loadingAnswer, setLoadingAnswer] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [crawlingWeb, setCrawlingWeb] = useState(false);
+  const [webSeedUrls, setWebSeedUrls] = useState('https://www.kraken.com/legal\nhttps://www.kraken.com/legal/disclosures');
+  const [webMaxPages, setWebMaxPages] = useState(20);
+  const [webMaxDepth, setWebMaxDepth] = useState(1);
   const [deletingDocument, setDeletingDocument] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [feedbackMode, setFeedbackMode] = useState<'closed' | 'needs_work'>('closed');
@@ -697,6 +704,7 @@ export function App() {
   const showAdminDashboard = isAdmin && showAdminDashboardPanel;
   const showEvidence = showEvidencePanel;
   const visibleDocuments = showAllDocuments ? documents : documents.slice(0, 7);
+  const visibleWebDocuments = showAllDocuments ? webDocuments : webDocuments.slice(0, 5);
 
   async function refreshAdminData() {
     const [statusResult, docsResult, metricsResult] = await Promise.all([
@@ -706,6 +714,7 @@ export function App() {
     ]);
     setStatus(statusResult);
     setDocuments(docsResult.documents);
+    setWebDocuments(docsResult.web_documents ?? []);
     setAdminMetrics(metricsResult);
   }
 
@@ -825,6 +834,34 @@ export function App() {
       setNotice(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleWebCrawl() {
+    const seed_urls = webSeedUrls
+      .split(/\r?\n/)
+      .map((url) => url.trim())
+      .filter(Boolean);
+    if (seed_urls.length === 0) {
+      setNotice('Add at least one seed URL before crawling.');
+      return;
+    }
+    setCrawlingWeb(true);
+    setNotice('Crawling public web pages. Rebuild indexes after the crawl finishes.');
+    try {
+      const result = await crawlWebCorpus({
+        seed_urls,
+        max_pages: webMaxPages,
+        max_depth: webMaxDepth,
+      });
+      setNotice(
+        `Saved ${result.pages_saved} web page(s), visited ${result.visited}. Rebuild indexes to include web content.`,
+      );
+      await refreshAdminData();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Web crawl failed');
+    } finally {
+      setCrawlingWeb(false);
     }
   }
 
@@ -1052,6 +1089,8 @@ export function App() {
             <strong>{status?.index_counts.fixed_size ?? 0}</strong>
             <span>Structure</span>
             <strong>{status?.index_counts.structure_aware ?? 0}</strong>
+            <span>Web pages</span>
+            <strong>{status?.web_pages_count ?? 0}</strong>
             <span>Corpus v</span>
             <strong>{status?.corpus_version ?? 1}</strong>
             <span>Index v</span>
@@ -1198,6 +1237,45 @@ export function App() {
             />
             {uploading ? 'Uploading...' : 'Upload PDF documents'}
           </label>
+          <div className="webCrawlerCard">
+            <strong>Public web corpus</strong>
+            <span>Add public Kraken pages, then rebuild indexes so they can be retrieved.</span>
+            <label>
+              Seed URLs
+              <textarea
+                value={webSeedUrls}
+                onChange={(event) => setWebSeedUrls(event.target.value)}
+                rows={3}
+                placeholder="https://www.kraken.com/legal"
+              />
+            </label>
+            <div className="webCrawlerGrid">
+              <label>
+                Max pages
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={webMaxPages}
+                  onChange={(event) => setWebMaxPages(Number(event.target.value))}
+                />
+              </label>
+              <label>
+                Depth
+                <input
+                  type="number"
+                  min="0"
+                  max="3"
+                  value={webMaxDepth}
+                  onChange={(event) => setWebMaxDepth(Number(event.target.value))}
+                />
+              </label>
+            </div>
+            <button className="secondaryButton" disabled={crawlingWeb} onClick={handleWebCrawl}>
+              {crawlingWeb ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
+              {crawlingWeb ? 'Crawling...' : 'Crawl web pages'}
+            </button>
+          </div>
           {visibleDocuments.map((doc) => (
             <div className="docRowWrap" key={doc.file_name}>
               <a
@@ -1220,9 +1298,19 @@ export function App() {
               </button>
             </div>
           ))}
-          {documents.length > 7 && (
+          {visibleWebDocuments.map((doc) => (
+            <div className="docRowWrap" key={doc.url ?? doc.file_name}>
+              <a className="docRow" href={doc.url} target="_blank" rel="noreferrer">
+                <FileText size={15} />
+                <span>{doc.file_name}</span>
+                <Download size={14} className="docDownloadIcon" />
+                <em>web | {bytesToKb(doc.bytes)}</em>
+              </a>
+            </div>
+          ))}
+          {documents.length + webDocuments.length > 7 && (
             <button className="showMoreDocsButton" onClick={() => setShowAllDocuments((open) => !open)}>
-              {showAllDocuments ? 'Show fewer documents' : `+ ${documents.length - 7} more documents`}
+              {showAllDocuments ? 'Show fewer documents' : `+ ${documents.length + webDocuments.length - 7} more documents`}
             </button>
           )}
         </section>
@@ -1444,12 +1532,13 @@ export function App() {
                   {item.response.citations.slice(0, 3).map((citation) => (
                     <a
                       key={citation.chunk_id}
-                      href={getDocumentUrl(citation.file_name, citation.page_start)}
+                      href={getCitationUrl(citation)}
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => handleCitationOpen(item.response!, citation)}
                     >
-                      {citation.label}: {citation.file_name}, p. {citation.page_start}
+                      {citation.label}: {citation.file_name}
+                      {citation.source_path?.startsWith('http') ? ' | web' : `, p. ${citation.page_start}`}
                     </a>
                   ))}
                 </div>
@@ -1624,12 +1713,12 @@ export function App() {
                   </div>
                   <a
                     className="documentLink"
-                    href={getDocumentUrl(item.file_name, item.page_start)}
+                    href={getCitationUrl(item)}
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => handleCitationOpen(activeResponse, item)}
                   >
-                    Open PDF at page {item.page_start}
+                    {item.source_path?.startsWith('http') ? 'Open source page' : `Open PDF at page ${item.page_start}`}
                   </a>
                   <p className="chunkText">{item.text}</p>
                 </details>
@@ -1659,12 +1748,12 @@ export function App() {
                   </div>
                   <a
                     className="documentLink"
-                    href={getDocumentUrl(item.file_name, item.page_start)}
+                    href={getCitationUrl(item)}
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => handleCitationOpen(activeResponse, item)}
                   >
-                    Open PDF at page {item.page_start}
+                    {item.source_path?.startsWith('http') ? 'Open source page' : `Open PDF at page ${item.page_start}`}
                   </a>
                   <p className="chunkText muted">Excerpt was not stored for this older chat history item.</p>
                 </details>

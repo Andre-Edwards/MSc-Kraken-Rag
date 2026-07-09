@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     sqlite_path: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "app.db")
     processed_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "processed")
     logs_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "logs")
+    web_corpus_dir: Path = Field(default_factory=lambda: BACKEND_DIR / "storage" / "web_pages")
+    web_crawl_user_agent: str = "KrakenRAGDissertationBot/1.0"
+    web_crawl_default_allowed_domains: str = "kraken.com,www.kraken.com,support.kraken.com"
+    web_crawl_default_max_pages: int = 25
+    web_crawl_default_max_depth: int = 1
+    web_crawl_delay_seconds: float = 0.5
+    web_crawl_timeout_seconds: float = 15.0
 
     fixed_chunk_words: int = 320
     fixed_chunk_overlap: int = 60
@@ -75,6 +82,7 @@ class Settings(BaseSettings):
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
         self.processed_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        self.web_corpus_dir.mkdir(parents=True, exist_ok=True)
 
     def resolve_pdf_dir(self) -> Path:
         pdf_dir = self.kraken_pdf_dir
@@ -94,8 +102,21 @@ class Settings(BaseSettings):
             sqlite_path = (BACKEND_DIR / sqlite_path).resolve()
         return sqlite_path
 
+    def resolve_web_corpus_dir(self) -> Path:
+        web_dir = self.web_corpus_dir
+        if not web_dir.is_absolute():
+            web_dir = (BACKEND_DIR / web_dir).resolve()
+        return web_dir
+
     def get_cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def get_default_allowed_web_domains(self) -> list[str]:
+        return [
+            domain.strip().lower()
+            for domain in self.web_crawl_default_allowed_domains.split(",")
+            if domain.strip()
+        ]
 
 
 @lru_cache

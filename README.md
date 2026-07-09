@@ -42,6 +42,15 @@ Then index the Kraken PDFs:
 python -m app.scripts.ingest --force
 ```
 
+Optional: crawl public webpages into the local corpus, then rebuild the indexes:
+
+```powershell
+python -m app.scripts.scrape_web --seed https://www.kraken.com/legal --max-pages 10 --max-depth 1
+python -m app.scripts.ingest --force
+```
+
+The crawler respects `robots.txt`, restricts itself to configured Kraken domains by default, and stores extracted pages in `backend/storage/web_pages/web_pages.jsonl`.
+
 Run the API:
 
 ```powershell

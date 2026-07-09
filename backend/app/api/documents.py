@@ -9,7 +9,9 @@ from fastapi.responses import FileResponse
 from app.api.deps import require_admin
 from app.core.config import settings
 from app.core.database import bump_corpus_version, bump_index_version, get_connection, get_corpus_index_versions
+from app.schemas import WebCrawlRequest, WebCrawlResponse
 from app.services.vector_store import VectorStore
+from app.services.web_scraper import crawl_web_pages, load_web_records
 
 
 router = APIRouter()
@@ -67,8 +69,22 @@ def list_documents(_: dict = Depends(require_admin)) -> dict:
     documents = []
     if pdf_dir.exists():
         for path in sorted(pdf_dir.glob("*.pdf")):
-            documents.append({"file_name": path.name, "bytes": path.stat().st_size})
-    return {"pdf_dir": str(pdf_dir), "documents": documents}
+            documents.append({"file_name": path.name, "bytes": path.stat().st_size, "source_type": "pdf"})
+    web_documents = [
+        {
+            "file_name": record.title,
+            "bytes": len(record.text.encode("utf-8")),
+            "source_type": "web",
+            "url": record.final_url,
+        }
+        for record in load_web_records(settings.resolve_web_corpus_dir())
+    ]
+    return {
+        "pdf_dir": str(pdf_dir),
+        "web_corpus_dir": str(settings.resolve_web_corpus_dir()),
+        "documents": documents,
+        "web_documents": web_documents,
+    }
 
 
 @router.get("/status")
@@ -83,13 +99,36 @@ def status(_: dict = Depends(require_admin)) -> dict:
             counts[strategy] = 0
     with get_connection() as conn:
         versions = get_corpus_index_versions(conn)
+    web_pages_count = len(load_web_records(settings.resolve_web_corpus_dir()))
     return {
         "pdf_dir": str(pdf_dir),
         "pdf_dir_exists": pdf_dir.exists(),
+        "web_corpus_dir": str(settings.resolve_web_corpus_dir()),
+        "web_pages_count": web_pages_count,
         "openai_key_configured": bool(settings.openai_api_key),
         "index_counts": counts,
         **versions,
     }
+
+
+@router.post("/web-crawl", response_model=WebCrawlResponse)
+def crawl_web_corpus(payload: WebCrawlRequest, _: dict = Depends(require_admin)) -> WebCrawlResponse:
+    try:
+        result = crawl_web_pages(
+            seed_urls=payload.seed_urls,
+            allowed_domains=payload.allowed_domains or None,
+            max_pages=payload.max_pages,
+            max_depth=payload.max_depth,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    if result.get("pages_saved", 0) > 0:
+        corpus_version = bump_corpus_version()
+    else:
+        with get_connection() as conn:
+            corpus_version = get_corpus_index_versions(conn)["corpus_version"]
+    result["corpus_version"] = corpus_version
+    return WebCrawlResponse(**result)
 
 
 @router.post("/upload")

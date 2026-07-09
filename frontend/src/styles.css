@@ -770,6 +770,52 @@ textarea:focus {
   display: none;
 }
 
+.webCrawlerCard {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(10, 20, 40, 0.03);
+}
+
+.webCrawlerCard strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.webCrawlerCard span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.webCrawlerCard label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.webCrawlerCard textarea,
+.webCrawlerCard input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  padding: 9px 10px;
+}
+
+.webCrawlerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .chatColumn {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -1938,6 +1984,27 @@ textarea:focus {
 .krakenShell .uploadDrop {
   border-color: rgba(143, 99, 255, 0.5);
   background: rgba(113, 50, 245, 0.18);
+  color: var(--kraken-text);
+}
+
+.krakenShell .webCrawlerCard {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.krakenShell .webCrawlerCard strong,
+.krakenShell .webCrawlerCard label {
+  color: var(--kraken-text);
+}
+
+.krakenShell .webCrawlerCard span {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .webCrawlerCard textarea,
+.krakenShell .webCrawlerCard input {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--kraken-text);
 }
 
