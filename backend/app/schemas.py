@@ -91,6 +91,13 @@ class HumanAuditRequest(BaseModel):
     reviewer_confidence: str
 
 
+class InsightResolutionRequest(BaseModel):
+    issue_type: str = Field(max_length=40)
+    item_key: str = Field(max_length=200)
+    resolved: bool = True
+    note: str | None = Field(default=None, max_length=500)
+
+
 class CitationClickRequest(BaseModel):
     chat_log_id: int | None = None
     citation_label: str | None = Field(default=None, max_length=20)

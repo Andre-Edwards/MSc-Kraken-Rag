@@ -257,3 +257,14 @@ class VectorStore:
                 collection.delete(ids=ids)
             deleted[strategy] = len(ids)
         return deleted
+
+    def delete_source_path(self, source_path: str) -> dict[str, int]:
+        deleted: dict[str, int] = {}
+        for strategy in sorted(INDEX_STRATEGIES):
+            collection = self.get_collection(strategy)
+            result = collection.get(where={"source_path": source_path})
+            ids = result.get("ids", [])
+            if ids:
+                collection.delete(ids=ids)
+            deleted[strategy] = len(ids)
+        return deleted

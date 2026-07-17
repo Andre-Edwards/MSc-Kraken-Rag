@@ -707,6 +707,632 @@ textarea:focus {
   opacity: 0.62;
 }
 
+.corpusLauncherCard,
+.corpusManager,
+.corpusManagerSide,
+.corpusManagerMain,
+.corpusHero,
+.corpusControlBlock,
+.corpusSuggestions,
+.corpusStatsRow span,
+.corpusSourceRow,
+.corpusEmpty {
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.corpusLauncherCard {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.corpusLauncherCard span,
+.corpusLauncherCard strong {
+  display: block;
+}
+
+.corpusLauncherCard span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.corpusLauncherCard strong {
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.corpusManager {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  min-height: calc(100vh - 118px);
+  margin: 0 22px 18px;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.corpusManagerSide,
+.corpusManagerMain {
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.corpusManagerTitle,
+.corpusListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.corpusManagerTitle {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+
+.corpusManagerTitle strong,
+.corpusHero h1,
+.corpusListHeader strong,
+.corpusControlBlock strong,
+.corpusSuggestions strong,
+.corpusSourceLink strong,
+.corpusEmpty strong {
+  color: var(--ink);
+}
+
+.corpusManagerTitle span,
+.corpusHero span,
+.corpusHero p,
+.corpusListHeader span,
+.corpusControlBlock label,
+.corpusSuggestions span,
+.corpusSourceLink em,
+.corpusSourceLink small,
+.corpusEmpty span {
+  color: var(--muted);
+}
+
+.corpusControlBlock,
+.corpusSuggestions {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.corpusControlBlock label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.corpusControlBlock select {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.corpusSegmented {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.corpusHero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px;
+}
+
+.corpusHero h1 {
+  margin: 3px 0 8px;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+
+.corpusHero p {
+  max-width: 720px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.compactAction {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 14px;
+}
+
+.corpusStatsRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.corpusStatsRow span {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+}
+
+.corpusStatsRow em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+}
+
+.corpusStatsRow strong {
+  color: var(--ink);
+  font-size: 20px;
+}
+
+.corpusListHeader {
+  margin: 16px 0 10px;
+}
+
+.corpusSourceList {
+  display: grid;
+  gap: 8px;
+}
+
+.corpusSourceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.corpusSourceLink {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.corpusSourceLink span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.corpusSourceLink strong,
+.corpusSourceLink em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.corpusSourceLink em,
+.corpusSourceLink small {
+  font-size: 12px;
+  font-style: normal;
+}
+
+.corpusSourceLink small {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.corpusEmpty {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 180px;
+  padding: 20px;
+  text-align: center;
+}
+
+.insightsDashboard {
+  min-height: 0;
+  height: 100%;
+  margin: 0 22px 18px;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.insightsMain,
+.insightHero,
+.insightSideCard,
+.insightStatusCard,
+.insightPanel,
+.llmInsightCard,
+.insightQuestionRow,
+.gapSignalRow {
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.insightsMain {
+  min-width: 0;
+  overflow: visible;
+  padding: 16px;
+}
+
+.insightSideCard {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+}
+
+.insightSideCard strong,
+.insightHero h1,
+.insightStatusCard strong,
+.insightPanelHeader strong,
+.llmInsightCard h2,
+.llmInsightCard strong,
+.categoryRankRow strong,
+.gapSignalRow strong,
+.insightQuestionRow strong {
+  color: var(--ink);
+}
+
+.insightSideCard p,
+.insightHero span,
+.insightHero p,
+.llmInsightCard p,
+.llmInsightCard li,
+.insightStatusCard em,
+.insightStatusCard small,
+.insightPanelHeader span,
+.insightExplainer,
+.categoryRankRow span,
+.categoryRankRow small,
+.gapSignalRow span,
+.gapSignalRow p,
+.insightQuestionRow p,
+.insightQuestionRow aside,
+.insightEmpty {
+  color: var(--muted);
+}
+
+.insightHero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px;
+}
+
+.insightHero h1 {
+  margin: 3px 0 8px;
+  font-size: 30px;
+  letter-spacing: 0;
+}
+
+.insightHero p {
+  max-width: 760px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.insightStatusGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.insightStatusCard {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+}
+
+.insightStatusCard i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--meta-blue-softer);
+  color: var(--meta-blue);
+  font-style: normal;
+}
+
+.insightStatusCard em,
+.insightStatusCard small {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+}
+
+.insightStatusCard strong {
+  font-size: 24px;
+}
+
+.llmInsightCard {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 16px;
+}
+
+.llmInsightCard h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 0;
+}
+
+.llmInsightCard p {
+  max-width: 920px;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.llmInsightColumns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.llmInsightColumns div {
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(10, 20, 40, 0.03);
+  padding: 12px;
+}
+
+.llmInsightColumns ul {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.llmInsightColumns li {
+  line-height: 1.45;
+}
+
+.insightExplainer {
+  margin: -4px 0 2px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.insightGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.insightPanel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.insightPanel.wide {
+  grid-column: 1 / -1;
+}
+
+.insightPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.insightPanelHeader span {
+  max-width: 320px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.insightToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(10, 20, 40, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.insightToolbar small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: right;
+}
+
+.insightToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.insightToggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--meta-blue);
+}
+
+.categoryRankList,
+.gapSignalList,
+.insightQuestionList {
+  display: grid;
+  gap: 9px;
+}
+
+.categoryRankRow {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(220px, 0.75fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.categoryRankRow div:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.categoryRankRow span,
+.categoryRankRow small {
+  font-size: 12px;
+}
+
+.categoryBarStack {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.categoryBarLine {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.categoryBarLine span {
+  font-size: 11px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.categoryBar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(10, 20, 40, 0.08);
+}
+
+.categoryBar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.volumeBar i {
+  background: linear-gradient(90deg, #7132f5, #2f8cff);
+}
+
+.warningBar i {
+  background: linear-gradient(90deg, #ffbf69, #ff5c7a);
+}
+
+.gapSignalRow {
+  display: grid;
+  gap: 6px;
+  padding: 11px;
+}
+
+.gapSignalRow.resolved,
+.insightQuestionRow.resolved {
+  opacity: 0.72;
+}
+
+.gapSignalRow p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.gapSignalRow div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gapSignalRow em,
+.insightQuestionRow aside span {
+  width: fit-content;
+  border-radius: 999px;
+  background: rgba(10, 20, 40, 0.06);
+  padding: 4px 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.insightQuestionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 12px;
+  padding: 11px;
+}
+
+.insightQuestionRow div {
+  min-width: 0;
+}
+
+.insightQuestionRow p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.insightQuestionRow aside {
+  display: flex;
+  align-content: flex-start;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.insightResolveButton {
+  width: fit-content;
+  min-height: 28px;
+  border: 1px solid rgba(8, 102, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(8, 102, 255, 0.1);
+  color: var(--meta-blue-dark);
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.insightResolveButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.insightNote {
+  color: #775c18 !important;
+}
+
+.insightEmpty {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.insightLauncherCard {
+  margin: 0 0 12px;
+}
+
 .adminMetricGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -816,6 +1442,62 @@ textarea:focus {
   gap: 8px;
 }
 
+.duplicateReport {
+  display: grid;
+  gap: 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: rgba(10, 20, 40, 0.03);
+  padding: 10px;
+}
+
+.duplicateReport strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.duplicateReport span,
+.duplicateGroup em,
+.duplicateGroup small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.duplicateGroup {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 8px;
+}
+
+.duplicateGroup em {
+  font-style: normal;
+  font-weight: 850;
+}
+
+.duplicateGroup a {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 7px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.duplicateGroup a:hover {
+  border-color: rgba(47, 140, 255, 0.35);
+  background: rgba(47, 140, 255, 0.08);
+}
+
+.duplicateGroup a span,
+.duplicateGroup a small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chatColumn {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -824,6 +1506,9 @@ textarea:focus {
 }
 
 .chatHeader {
+  position: sticky;
+  top: 0;
+  z-index: 80;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -885,7 +1570,7 @@ textarea:focus {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  z-index: 10;
+  z-index: 120;
   width: 190px;
   display: grid;
   gap: 4px;
@@ -2008,6 +2693,32 @@ textarea:focus {
   color: var(--kraken-text);
 }
 
+.krakenShell .duplicateReport,
+.krakenShell .duplicateGroup a {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.krakenShell .duplicateReport strong,
+.krakenShell .duplicateGroup a span {
+  color: var(--kraken-text);
+}
+
+.krakenShell .duplicateReport span,
+.krakenShell .duplicateGroup em,
+.krakenShell .duplicateGroup small {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .duplicateGroup {
+  border-top-color: rgba(255, 255, 255, 0.11);
+}
+
+.krakenShell .duplicateGroup a:hover {
+  border-color: rgba(143, 99, 255, 0.54);
+  background: rgba(113, 50, 245, 0.18);
+}
+
 .docRow {
   color: inherit;
   text-decoration: none;
@@ -2042,6 +2753,164 @@ textarea:focus {
   border-color: rgba(255, 126, 126, 0.48);
   background: rgba(239, 68, 68, 0.2);
   color: #ffe0e0;
+}
+
+.krakenShell .corpusLauncherCard,
+.krakenShell .corpusManager,
+.krakenShell .corpusManagerSide,
+.krakenShell .corpusManagerMain,
+.krakenShell .corpusHero,
+.krakenShell .corpusControlBlock,
+.krakenShell .corpusSuggestions,
+.krakenShell .corpusStatsRow span,
+.krakenShell .corpusSourceRow,
+.krakenShell .corpusEmpty {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.krakenShell .corpusLauncherCard strong,
+.krakenShell .corpusManagerTitle strong,
+.krakenShell .corpusHero h1,
+.krakenShell .corpusListHeader strong,
+.krakenShell .corpusControlBlock strong,
+.krakenShell .corpusSuggestions strong,
+.krakenShell .corpusSourceLink strong,
+.krakenShell .corpusEmpty strong,
+.krakenShell .corpusStatsRow strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .corpusLauncherCard span,
+.krakenShell .corpusManagerTitle span,
+.krakenShell .corpusHero span,
+.krakenShell .corpusHero p,
+.krakenShell .corpusListHeader span,
+.krakenShell .corpusControlBlock label,
+.krakenShell .corpusSuggestions span,
+.krakenShell .corpusSourceLink em,
+.krakenShell .corpusSourceLink small,
+.krakenShell .corpusEmpty span,
+.krakenShell .corpusStatsRow em {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .corpusManager {
+  border-color: transparent;
+  background: transparent;
+}
+
+.krakenShell .corpusManagerSide,
+.krakenShell .corpusManagerMain {
+  background: rgba(17, 10, 32, 0.5);
+  backdrop-filter: blur(18px);
+}
+
+.krakenShell .insightsDashboard {
+  border-color: transparent;
+  background: transparent;
+}
+
+.krakenShell .insightsMain {
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(17, 10, 32, 0.5);
+  backdrop-filter: blur(18px);
+}
+
+.krakenShell .insightHero,
+.krakenShell .insightToolbar,
+.krakenShell .insightSideCard,
+.krakenShell .insightStatusCard,
+.krakenShell .insightPanel,
+.krakenShell .llmInsightCard,
+.krakenShell .insightQuestionRow,
+.krakenShell .gapSignalRow {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.krakenShell .insightSideCard strong,
+.krakenShell .insightHero h1,
+.krakenShell .insightStatusCard strong,
+.krakenShell .insightPanelHeader strong,
+.krakenShell .llmInsightCard h2,
+.krakenShell .llmInsightCard strong,
+.krakenShell .categoryRankRow strong,
+.krakenShell .gapSignalRow strong,
+.krakenShell .insightQuestionRow strong {
+  color: var(--kraken-text);
+}
+
+.krakenShell .insightSideCard p,
+.krakenShell .insightHero span,
+.krakenShell .insightHero p,
+.krakenShell .llmInsightCard p,
+.krakenShell .llmInsightCard li,
+.krakenShell .insightStatusCard em,
+.krakenShell .insightStatusCard small,
+.krakenShell .insightPanelHeader span,
+.krakenShell .insightToolbar small,
+.krakenShell .insightToggle,
+.krakenShell .insightExplainer,
+.krakenShell .categoryRankRow span,
+.krakenShell .categoryRankRow small,
+.krakenShell .gapSignalRow span,
+.krakenShell .gapSignalRow p,
+.krakenShell .insightQuestionRow p,
+.krakenShell .insightQuestionRow aside,
+.krakenShell .insightEmpty {
+  color: var(--kraken-muted);
+}
+
+.krakenShell .insightStatusCard i {
+  background: rgba(113, 50, 245, 0.25);
+  color: #d7c8ff;
+}
+
+.krakenShell .categoryBar {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.krakenShell .llmInsightColumns div {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.krakenShell .gapSignalRow em,
+.krakenShell .insightQuestionRow aside span {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--kraken-muted);
+}
+
+.krakenShell .insightResolveButton {
+  border-color: rgba(143, 99, 255, 0.38);
+  background: rgba(113, 50, 245, 0.24);
+  color: var(--kraken-text);
+}
+
+.krakenShell .insightQuestionRow:hover,
+.krakenShell .gapSignalRow:hover {
+  border-color: rgba(143, 99, 255, 0.54);
+  background: rgba(113, 50, 245, 0.18);
+}
+
+.krakenShell .insightNote {
+  color: #f4d980 !important;
+}
+
+.krakenShell .corpusControlBlock select {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #fff;
+  color: #111827;
+}
+
+.krakenShell .corpusSourceRow:hover {
+  border-color: rgba(143, 99, 255, 0.54);
+  background: rgba(113, 50, 245, 0.18);
+}
+
+.krakenShell .corpusSourceLink small {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .docDownloadIcon {
@@ -2775,6 +3644,60 @@ summary strong {
 
   .krakenShell .conversation {
     padding: 18px 0;
+  }
+
+  .corpusManager {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    margin: 0 18px 18px;
+    overflow: visible;
+  }
+
+  .insightsDashboard {
+    min-height: auto;
+    margin: 0 18px 18px;
+    overflow: visible;
+  }
+
+  .corpusManagerSide,
+  .corpusManagerMain,
+  .insightsMain {
+    overflow: visible;
+  }
+
+  .corpusHero,
+  .corpusListHeader,
+  .insightHero,
+  .insightPanelHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .corpusStatsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .insightStatusGrid,
+  .insightGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .categoryRankRow,
+  .insightQuestionRow {
+    grid-template-columns: 1fr;
+  }
+
+  .insightPanelHeader span {
+    max-width: none;
+    text-align: left;
+  }
+
+  .corpusSourceLink {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .corpusSourceLink small:nth-of-type(2) {
+    display: none;
   }
 
   .krakenShell .askBar {

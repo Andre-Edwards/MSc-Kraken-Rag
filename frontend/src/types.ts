@@ -150,6 +150,25 @@ export interface WebCrawlResponse {
   corpus_version: number;
 }
 
+export interface WebDuplicatePage {
+  title: string;
+  url: string;
+  bytes: number;
+}
+
+export interface WebDuplicateGroup {
+  type: 'exact' | 'near';
+  similarity: number;
+  pages: WebDuplicatePage[];
+}
+
+export interface WebDuplicateReport {
+  total_pages: number;
+  similarity_threshold: number;
+  duplicate_group_count: number;
+  duplicate_groups: WebDuplicateGroup[];
+}
+
 export interface HumanAuditPayload {
   chat_log_id: number;
   groundedness_score: number;
@@ -179,6 +198,95 @@ export interface AdminMetrics {
     unable_to_judge: number;
   };
   citation_clicks: number;
+}
+
+export type InsightIssueType = 'refused' | 'low_llm' | 'low_human' | 'missing_document';
+
+export interface InsightResolutionFields {
+  issue_type: InsightIssueType;
+  item_key: string;
+  resolved: boolean;
+  resolved_at?: string | null;
+  resolved_by_email?: string | null;
+  resolution_note?: string | null;
+}
+
+export interface InsightQuestionItem extends InsightResolutionFields {
+  chat_log_id: number;
+  question: string;
+  answer_preview: string;
+  category: string;
+  strategy: Strategy;
+  created_at: string;
+  user_email: string;
+  llm_score?: number | null;
+  llm_verdict?: string | null;
+  llm_notes?: string | null;
+}
+
+export interface LowHumanAuditInsight extends InsightResolutionFields {
+  audit_id: number;
+  chat_log_id: number;
+  question: string;
+  answer_preview: string;
+  category: string;
+  strategy: Strategy;
+  created_at: string;
+  user_email: string;
+  human_average_score: number;
+  overall_verdict: string;
+  reviewer_confidence: string;
+  comment?: string | null;
+  issue_tags: string[];
+  llm_overall_score?: number | null;
+}
+
+export interface AdminInsights {
+  generated_at: string;
+  include_resolved?: boolean;
+  resolved_counts?: Record<InsightIssueType, number>;
+  summary: {
+    total_questions_analyzed: number;
+    total_refusals: number;
+    low_llm_score_questions: number;
+    low_human_score_questions: number;
+    corpus_gap_topics: number;
+  };
+  top_question_categories: Array<{
+    category: string;
+    total: number;
+    refusals: number;
+    low_llm: number;
+    low_human: number;
+    avg_llm_score?: number | null;
+    avg_human_score?: number | null;
+  }>;
+  unanswered_or_refused_questions: InsightQuestionItem[];
+  low_llm_judge_score_questions: InsightQuestionItem[];
+  low_human_audit_score_questions: LowHumanAuditInsight[];
+  common_missing_documents: Array<InsightResolutionFields & {
+    topic: string;
+    count: number;
+    representative_question?: string | null;
+    signals: string[];
+  }>;
+  llm_generated_insights?: {
+    available: boolean;
+    headline: string;
+    executive_summary: string;
+    key_takeaways: string[];
+    suggested_actions: string[];
+    watchlist: string[];
+    model?: string | null;
+    generated_at?: string | null;
+    usage?: {
+      prompt_tokens?: number | null;
+      completion_tokens?: number | null;
+      total_tokens?: number | null;
+    };
+    error?: string | null;
+  };
+  rag_evaluation_note: string;
 }
 
 export interface CitationClickPayload {

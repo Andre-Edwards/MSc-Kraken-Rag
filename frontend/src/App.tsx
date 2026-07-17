@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BarChart3,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
   Database,
   Download,
+  FileQuestion,
   FileText,
+  Gauge,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -22,6 +25,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  TrendingDown,
 } from 'lucide-react';
 import {
   askQuestion,
@@ -30,8 +34,11 @@ import {
   crawlWebCorpus,
   deleteChatHistoryItem,
   deleteDocument,
+  deleteWebCorpusItem,
+  detectWebDuplicates,
   getCitationUrl,
   getDocuments,
+  getAdminInsights,
   getAdminMetrics,
   getChatHistory,
   getChatSession,
@@ -42,6 +49,7 @@ import {
   ingest,
   login,
   me,
+  resolveAdminInsight,
   sendFeedback,
   sendHumanAudit,
   setToken,
@@ -50,16 +58,19 @@ import {
   uploadDocuments,
 } from './api';
 import type {
+  AdminInsights,
   AdminMetrics,
   ChatHistoryItem,
   ChatHistorySession,
   ChatResponse,
   DocumentItem,
   HumanAuditPayload,
+  InsightIssueType,
   RetrievalSettings,
   StatusResponse,
   Strategy,
   User,
+  WebDuplicateReport,
 } from './types';
 
 interface ConversationItem {
@@ -218,6 +229,376 @@ function AnswerQualityPill({ response }: { response?: ChatResponse }) {
     <span className={`confidencePill ${level}`}>
       Answer quality {answerQualityDisplay(score)}
     </span>
+  );
+}
+
+function InsightStatusCard({
+  label,
+  value,
+  detail,
+  icon,
+}: {
+  label: string;
+  value: string | number;
+  detail: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <span className="insightStatusCard">
+      <i>{icon}</i>
+      <em>{label}</em>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </span>
+  );
+}
+
+function InsightQuestionRows({
+  items,
+  empty,
+  mode,
+  resolvingKey,
+  onResolve,
+}: {
+  items: AdminInsights['unanswered_or_refused_questions'] | AdminInsights['low_human_audit_score_questions'];
+  empty: string;
+  mode: 'llm' | 'human' | 'refused';
+  resolvingKey?: string | null;
+  onResolve: (issueType: InsightIssueType, itemKey: string, resolved: boolean) => Promise<void>;
+}) {
+  if (items.length === 0) {
+    return <p className="insightEmpty">{empty}</p>;
+  }
+
+  return (
+    <div className="insightQuestionList">
+      {items.map((item) => {
+        const isHuman = 'human_average_score' in item;
+        const score = isHuman ? item.human_average_score : item.llm_score;
+        const verdict = isHuman ? item.overall_verdict : item.llm_verdict;
+        const rowKey = `${item.issue_type}:${item.item_key}`;
+        return (
+          <article className={`insightQuestionRow ${item.resolved ? 'resolved' : ''}`} key={`${mode}-${item.chat_log_id}`}>
+            <div>
+              <strong>{item.question}</strong>
+              <p>{item.answer_preview}</p>
+              {item.resolved && (
+                <p className="insightNote">
+                  Resolved by {item.resolved_by_email ?? 'admin'}
+                  {item.resolved_at ? ` on ${formatRecentDate(item.resolved_at)}` : ''}
+                </p>
+              )}
+              {isHuman && item.comment && <p className="insightNote">{item.comment}</p>}
+            </div>
+            <aside>
+              <span>{item.category}</span>
+              <span>{strategyLabel(item.strategy)}</span>
+              <span>{score === undefined || score === null ? 'No score' : `${Number(score).toFixed(1)}/5`}</span>
+              {verdict && <span>{verdict}</span>}
+              <small>{formatRecentDate(item.created_at)}</small>
+              <button
+                className="insightResolveButton"
+                disabled={resolvingKey === rowKey}
+                onClick={() => onResolve(item.issue_type, item.item_key, !item.resolved)}
+              >
+                {resolvingKey === rowKey ? 'Saving...' : item.resolved ? 'Unresolve' : 'Resolve'}
+              </button>
+            </aside>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function AdminInsightsDashboard({
+  insights,
+  loading,
+  notice,
+  onRefresh,
+  showResolved,
+  onShowResolvedChange,
+  resolvingKey,
+  onResolve,
+}: {
+  insights: AdminInsights | null;
+  loading: boolean;
+  notice?: string;
+  onRefresh: () => Promise<void>;
+  showResolved: boolean;
+  onShowResolvedChange: (value: boolean) => Promise<void>;
+  resolvingKey?: string | null;
+  onResolve: (issueType: InsightIssueType, itemKey: string, resolved: boolean) => Promise<void>;
+}) {
+  const maxCategoryCount = Math.max(1, ...(insights?.top_question_categories.map((item) => item.total) ?? [1]));
+  const llmInsights = insights?.llm_generated_insights;
+
+  return (
+    <section className="insightsDashboard">
+      <section className="insightsMain">
+        <div className="insightHero">
+          <div>
+            <span>Admin insights dashboard</span>
+            <h1>User demand, refusals, and corpus gaps</h1>
+            <p>
+              Review question patterns from live testing, identify weak answers, and decide which documents or web
+              pages should be added before the next evaluation pass.
+            </p>
+          </div>
+          <button className="secondaryButton compactAction" onClick={() => void onRefresh()} disabled={loading}>
+            {loading ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
+            Refresh
+          </button>
+        </div>
+
+        <div className="insightToolbar">
+          <label className="insightToggle">
+            <input
+              type="checkbox"
+              checked={showResolved}
+              onChange={(event) => {
+                void onShowResolvedChange(event.target.checked);
+              }}
+            />
+            <span>Show resolved flags</span>
+          </label>
+          {insights?.resolved_counts && (
+            <small>
+              Resolved: refused {insights.resolved_counts.refused ?? 0}, low LLM{' '}
+              {insights.resolved_counts.low_llm ?? 0}, low human {insights.resolved_counts.low_human ?? 0}, gaps{' '}
+              {insights.resolved_counts.missing_document ?? 0}
+            </small>
+          )}
+        </div>
+
+        {notice && <p className="notice">{notice}</p>}
+
+        {!insights && !loading && (
+          <div className="corpusEmpty">
+            <BarChart3 size={24} />
+            <strong>No insights loaded yet.</strong>
+            <span>Refresh after users have submitted chat questions or human audit reviews.</span>
+          </div>
+        )}
+
+        {insights && (
+          <>
+            {llmInsights && (
+              <section className="llmInsightCard">
+                <div className="insightPanelHeader">
+                  <strong>LLM-generated insights</strong>
+                  <span>
+                    Generated from the dashboard metrics below
+                    {llmInsights.model ? ` | ${llmInsights.model}` : ''}
+                  </span>
+                </div>
+                <h2>{llmInsights.headline}</h2>
+                <p>{llmInsights.executive_summary}</p>
+                <div className="llmInsightColumns">
+                  <div>
+                    <strong>Key takeaways</strong>
+                    <ul>
+                      {llmInsights.key_takeaways.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <strong>Suggested actions</strong>
+                    <ul>
+                      {llmInsights.suggested_actions.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <strong>Watchlist</strong>
+                    <ul>
+                      {llmInsights.watchlist.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                {!llmInsights.available && llmInsights.error && <p className="insightNote">{llmInsights.error}</p>}
+              </section>
+            )}
+
+            <div className="insightStatusGrid">
+              <InsightStatusCard
+                label="Questions analysed"
+                value={insights.summary.total_questions_analyzed}
+                detail="Chat log rows"
+                icon={<MessageSquareText size={17} />}
+              />
+              <InsightStatusCard
+                label="Refused"
+                value={insights.summary.total_refusals}
+                detail="Could not answer from corpus"
+                icon={<FileQuestion size={17} />}
+              />
+              <InsightStatusCard
+                label="Low LLM judge"
+                value={insights.summary.low_llm_score_questions}
+                detail="Overall score 3/5 or below"
+                icon={<Gauge size={17} />}
+              />
+              <InsightStatusCard
+                label="Low human audit"
+                value={insights.summary.low_human_score_questions}
+                detail="Partial, fail, or low score"
+                icon={<TrendingDown size={17} />}
+              />
+              <InsightStatusCard
+                label="Corpus gap topics"
+                value={insights.summary.corpus_gap_topics}
+                detail="Repeated weak-answer themes"
+                icon={<BookOpen size={17} />}
+              />
+            </div>
+
+            <div className="insightGrid">
+              <section className="insightPanel wide">
+                <div className="insightPanelHeader">
+                  <strong>Top question categories</strong>
+                  <span>Bars show relative question volume, scaled against the most common category.</span>
+                </div>
+                <p className="insightExplainer">
+                  The volume bar compares each category against the most common category. The warnings bar compares
+                  refusals, low LLM scores, and low human-review counts against that category's question count.
+                </p>
+                <div className="categoryRankList">
+                  {insights.top_question_categories.map((item) => {
+                    const warningCount = item.refusals + item.low_llm + item.low_human;
+                    const warningRate = item.total > 0 ? Math.min(100, (warningCount / item.total) * 100) : 0;
+                    const volumeRate = Math.max(6, (item.total / maxCategoryCount) * 100);
+                    return (
+                      <article className="categoryRankRow" key={item.category}>
+                        <div>
+                          <strong>{item.category}</strong>
+                          <span>
+                            {item.total} question{item.total === 1 ? '' : 's'} | warning signals {warningCount}
+                          </span>
+                          <span>
+                            Refusals {item.refusals} | low LLM {item.low_llm} | low human {item.low_human}
+                          </span>
+                        </div>
+                        <div className="categoryBarStack" aria-hidden="true">
+                          <div className="categoryBarLine">
+                            <span>Volume</span>
+                            <div className="categoryBar volumeBar">
+                              <i style={{ width: `${volumeRate}%` }} />
+                            </div>
+                          </div>
+                          <div className="categoryBarLine">
+                            <span>Warnings</span>
+                            <div className="categoryBar warningBar">
+                              <i style={{ width: `${Math.max(warningRate > 0 ? 6 : 0, warningRate)}%` }} />
+                            </div>
+                          </div>
+                        </div>
+                        <small>
+                          LLM {metricScoreDisplay(item.avg_llm_score)} | Human {metricScoreDisplay(item.avg_human_score)}
+                        </small>
+                      </article>
+                    );
+                  })}
+                  {insights.top_question_categories.length === 0 && (
+                    <p className="insightEmpty">No question categories yet.</p>
+                  )}
+                </div>
+              </section>
+
+              <section className="insightPanel">
+                <div className="insightPanelHeader">
+                  <strong>Common missing documents</strong>
+                </div>
+                <p className="insightExplainer">
+                  A signal is a warning. Examples are: refused answers, no citations, low LLM judge scores, wrong
+                  document feedback, missing detail feedback, or citation mismatch feedback.
+                </p>
+                <div className="gapSignalList">
+                  {insights.common_missing_documents.map((item) => (
+                    <article className={`gapSignalRow ${item.resolved ? 'resolved' : ''}`} key={item.topic}>
+                      <strong>{item.topic}</strong>
+                      <span>{item.count} signal{item.count === 1 ? '' : 's'}</span>
+                      {item.representative_question && <p>{item.representative_question}</p>}
+                      <div>
+                        {item.signals.map((signal) => (
+                          <em key={signal}>{signal}</em>
+                        ))}
+                      </div>
+                      {item.resolved && (
+                        <p className="insightNote">
+                          Resolved by {item.resolved_by_email ?? 'admin'}
+                          {item.resolved_at ? ` on ${formatRecentDate(item.resolved_at)}` : ''}
+                        </p>
+                      )}
+                      <button
+                        className="insightResolveButton"
+                        disabled={resolvingKey === `${item.issue_type}:${item.item_key}`}
+                        onClick={() => onResolve(item.issue_type, item.item_key, !item.resolved)}
+                      >
+                        {resolvingKey === `${item.issue_type}:${item.item_key}`
+                          ? 'Saving...'
+                          : item.resolved
+                            ? 'Unresolve'
+                            : 'Resolve'}
+                      </button>
+                    </article>
+                  ))}
+                  {insights.common_missing_documents.length === 0 && (
+                    <p className="insightEmpty">No clear corpus gap signals yet.</p>
+                  )}
+                </div>
+              </section>
+
+              <section className="insightPanel">
+                <div className="insightPanelHeader">
+                  <strong>Unanswered or refused</strong>
+                  <span>Questions the assistant could not answer</span>
+                </div>
+                <InsightQuestionRows
+                  items={insights.unanswered_or_refused_questions}
+                  mode="refused"
+                  empty="No refused questions found."
+                  resolvingKey={resolvingKey}
+                  onResolve={onResolve}
+                />
+              </section>
+
+              <section className="insightPanel">
+                <div className="insightPanelHeader">
+                  <strong>Low LLM judge score</strong>
+                  <span>Potential weak answers needing review</span>
+                </div>
+                <InsightQuestionRows
+                  items={insights.low_llm_judge_score_questions}
+                  mode="llm"
+                  empty="No low LLM judge score questions found."
+                  resolvingKey={resolvingKey}
+                  onResolve={onResolve}
+                />
+              </section>
+
+              <section className="insightPanel">
+                <div className="insightPanelHeader">
+                  <strong>Low human audit score</strong>
+                  <span>Human review disagreed or found issues</span>
+                </div>
+                <InsightQuestionRows
+                  items={insights.low_human_audit_score_questions}
+                  mode="human"
+                  empty="No low human audit score questions found."
+                  resolvingKey={resolvingKey}
+                  onResolve={onResolve}
+                />
+              </section>
+            </div>
+          </>
+        )}
+      </section>
+    </section>
   );
 }
 
@@ -655,6 +1036,10 @@ export function App() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [webDocuments, setWebDocuments] = useState<DocumentItem[]>([]);
   const [adminMetrics, setAdminMetrics] = useState<AdminMetrics | null>(null);
+  const [adminInsights, setAdminInsights] = useState<AdminInsights | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [showResolvedInsights, setShowResolvedInsights] = useState(false);
+  const [resolvingInsightKey, setResolvingInsightKey] = useState<string | null>(null);
   const [strategy, setStrategy] = useState<Strategy>('structure_aware');
   const [topK, setTopK] = useState(5);
   const [runJudge, setRunJudge] = useState(false);
@@ -674,6 +1059,8 @@ export function App() {
   const [indexing, setIndexing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [crawlingWeb, setCrawlingWeb] = useState(false);
+  const [detectingWebDuplicates, setDetectingWebDuplicates] = useState(false);
+  const [webDuplicateReport, setWebDuplicateReport] = useState<WebDuplicateReport | null>(null);
   const [webSeedUrls, setWebSeedUrls] = useState('https://www.kraken.com/legal\nhttps://www.kraken.com/legal/disclosures');
   const [webMaxPages, setWebMaxPages] = useState(20);
   const [webMaxDepth, setWebMaxDepth] = useState(1);
@@ -691,8 +1078,10 @@ export function App() {
   const [showAdminDashboardPanel, setShowAdminDashboardPanel] = useState(false);
   const [showEvidencePanel, setShowEvidencePanel] = useState(true);
   const [rightPanelView, setRightPanelView] = useState<'evidence' | 'judge'>('evidence');
-  const [showAllDocuments, setShowAllDocuments] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [centerView, setCenterView] = useState<'chat' | 'corpus' | 'insights'>('chat');
+  const [corpusTypeFilter, setCorpusTypeFilter] = useState<'all' | 'pdf' | 'web'>('all');
+  const [corpusSort, setCorpusSort] = useState<'name' | 'pdf_first' | 'web_first' | 'size'>('name');
 
   const indexed = useMemo(() => {
     if (!status) return false;
@@ -703,8 +1092,29 @@ export function App() {
   const showRecentChats = showRecentChatsPanel;
   const showAdminDashboard = isAdmin && showAdminDashboardPanel;
   const showEvidence = showEvidencePanel;
-  const visibleDocuments = showAllDocuments ? documents : documents.slice(0, 7);
-  const visibleWebDocuments = showAllDocuments ? webDocuments : webDocuments.slice(0, 5);
+  const corpusItems = useMemo(() => {
+    const items = [
+      ...documents.map((doc) => ({ ...doc, source_type: 'pdf' as const })),
+      ...webDocuments.map((doc) => ({ ...doc, source_type: 'web' as const })),
+    ].filter((doc) => corpusTypeFilter === 'all' || doc.source_type === corpusTypeFilter);
+
+    return items.sort((a, b) => {
+      if (corpusSort === 'pdf_first') {
+        return `${a.source_type === 'pdf' ? 0 : 1}-${a.file_name}`.localeCompare(
+          `${b.source_type === 'pdf' ? 0 : 1}-${b.file_name}`,
+        );
+      }
+      if (corpusSort === 'web_first') {
+        return `${a.source_type === 'web' ? 0 : 1}-${a.file_name}`.localeCompare(
+          `${b.source_type === 'web' ? 0 : 1}-${b.file_name}`,
+        );
+      }
+      if (corpusSort === 'size') {
+        return b.bytes - a.bytes;
+      }
+      return a.file_name.localeCompare(b.file_name);
+    });
+  }, [corpusSort, corpusTypeFilter, documents, webDocuments]);
 
   async function refreshAdminData() {
     const [statusResult, docsResult, metricsResult] = await Promise.all([
@@ -718,6 +1128,38 @@ export function App() {
     setAdminMetrics(metricsResult);
   }
 
+  async function refreshAdminInsights(includeResolved = showResolvedInsights) {
+    setInsightsLoading(true);
+    try {
+      const result = await getAdminInsights(includeResolved);
+      setAdminInsights(result);
+      setNotice('');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not load insights');
+    } finally {
+      setInsightsLoading(false);
+    }
+  }
+
+  async function handleShowResolvedInsights(value: boolean) {
+    setShowResolvedInsights(value);
+    await refreshAdminInsights(value);
+  }
+
+  async function handleResolveInsight(issueType: InsightIssueType, itemKey: string, resolved: boolean) {
+    const key = `${issueType}:${itemKey}`;
+    setResolvingInsightKey(key);
+    try {
+      await resolveAdminInsight({ issue_type: issueType, item_key: itemKey, resolved });
+      await refreshAdminInsights(showResolvedInsights);
+      setNotice(resolved ? 'Insight flag marked as resolved.' : 'Insight flag reopened.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not update insight flag');
+    } finally {
+      setResolvingInsightKey(null);
+    }
+  }
+
   async function refreshRecentChats() {
     const result = await getChatHistory();
     setRecentChats(result.items);
@@ -726,8 +1168,30 @@ export function App() {
   async function openRecentChatsPanel() {
     setShowUserMenu(false);
     setShowAdminDashboardPanel(false);
+    setCenterView('chat');
     setShowRecentChatsPanel(true);
     await refreshRecentChats();
+  }
+
+  async function openCorpusManager() {
+    setCenterView('corpus');
+    setShowUserMenu(false);
+    setShowRecentChatsPanel(false);
+    setShowEvidencePanel(false);
+    if (isAdmin) {
+      await refreshAdminData();
+    }
+  }
+
+  async function openInsightsDashboard() {
+    setCenterView('insights');
+    setShowUserMenu(false);
+    setShowRecentChatsPanel(false);
+    setShowAdminDashboardPanel(false);
+    setShowEvidencePanel(false);
+    if (isAdmin && !adminInsights) {
+      await refreshAdminInsights();
+    }
   }
 
   function applyRetrievalSettings(settings: RetrievalSettings) {
@@ -857,11 +1321,30 @@ export function App() {
       setNotice(
         `Saved ${result.pages_saved} web page(s), visited ${result.visited}. Rebuild indexes to include web content.`,
       );
+      setWebDuplicateReport(null);
       await refreshAdminData();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Web crawl failed');
     } finally {
       setCrawlingWeb(false);
+    }
+  }
+
+  async function handleDetectWebDuplicates() {
+    setDetectingWebDuplicates(true);
+    setNotice('Checking crawled web pages for duplicate or near-duplicate content...');
+    try {
+      const result = await detectWebDuplicates();
+      setWebDuplicateReport(result);
+      setNotice(
+        result.duplicate_group_count > 0
+          ? `Found ${result.duplicate_group_count} duplicate or near-duplicate group(s) across ${result.total_pages} web page(s).`
+          : `No duplicate or near-duplicate pages found across ${result.total_pages} web page(s).`,
+      );
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Duplicate detection failed');
+    } finally {
+      setDetectingWebDuplicates(false);
     }
   }
 
@@ -879,6 +1362,32 @@ export function App() {
       await refreshAdminData();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Document could not be removed');
+    } finally {
+      setDeletingDocument(null);
+    }
+  }
+
+  async function handleDeleteWebDocument(doc: DocumentItem) {
+    if (!doc.url) {
+      setNotice('This web corpus item is missing its URL, so it cannot be removed.');
+      return;
+    }
+    const confirmed = window.confirm(
+      `Remove "${doc.file_name}" from the web corpus and indexes? You can crawl it again later if needed.`,
+    );
+    if (!confirmed) return;
+    setDeletingDocument(doc.url);
+    setNotice(`Removing ${doc.file_name} from the web corpus...`);
+    try {
+      const result = await deleteWebCorpusItem(doc.url);
+      const deletedChunks = Object.values(result.vector_chunks_deleted).reduce((total, count) => total + count, 0);
+      setNotice(
+        `Removed ${doc.file_name} and ${deletedChunks} indexed chunks. Corpus v${result.corpus_version}, index v${result.index_version}.`,
+      );
+      setWebDuplicateReport(null);
+      await refreshAdminData();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Web corpus item could not be removed');
     } finally {
       setDeletingDocument(null);
     }
@@ -931,8 +1440,9 @@ export function App() {
     setShowAdminDashboardPanel(false);
     setShowEvidencePanel(true);
     setRightPanelView('evidence');
-    setShowAllDocuments(false);
     setShowUserMenu(false);
+    setCenterView('chat');
+    setAdminInsights(null);
     setSubmittedHumanAudits({});
     setDismissedHumanAudits({});
   }
@@ -953,11 +1463,13 @@ export function App() {
 
   function handleNewChat() {
     resetConversation();
+    setCenterView('chat');
     setShowRecentChatsPanel(false);
     setShowUserMenu(false);
   }
 
   async function openRecentChat(item: ChatHistorySession) {
+    setCenterView('chat');
     const result = await getChatSession(item.id);
     const restoredConversation = result.items.flatMap((historyItem) => {
       const response = historyItemToResponse(historyItem);
@@ -1035,6 +1547,21 @@ export function App() {
   function dismissHumanAudit(chatLogId: number) {
     setDismissedHumanAudits((current) => ({ ...current, [chatLogId]: true }));
   }
+
+  const centerTitle =
+    isAdmin && centerView === 'corpus'
+      ? 'Manage corpus'
+      : isAdmin && centerView === 'insights'
+        ? 'Insights dashboard'
+        : 'Kraken Policy Assistant';
+  const centerSubtitle =
+    isAdmin && centerView === 'corpus'
+      ? 'Source documents and web crawl setup'
+      : isAdmin && centerView === 'insights'
+        ? 'User testing and corpus gap signals'
+        : isAdmin
+          ? 'Admin workspace'
+          : 'Academic MVP';
 
   if (booting) {
     return (
@@ -1222,103 +1749,32 @@ export function App() {
         <section className="controlSection documentsList">
           <div className="sectionTitle">
             <BookOpen size={17} />
-            Documents
+            Corpus
           </div>
-          <label className="uploadDrop">
-            <input
-              type="file"
-              accept="application/pdf,.pdf"
-              multiple
-              onChange={(event) => {
-                handleUpload(event.target.files);
-                event.target.value = '';
-              }}
-              disabled={uploading}
-            />
-            {uploading ? 'Uploading...' : 'Upload PDF documents'}
-          </label>
-          <div className="webCrawlerCard">
-            <strong>Public web corpus</strong>
-            <span>Add public Kraken pages, then rebuild indexes so they can be retrieved.</span>
-            <label>
-              Seed URLs
-              <textarea
-                value={webSeedUrls}
-                onChange={(event) => setWebSeedUrls(event.target.value)}
-                rows={3}
-                placeholder="https://www.kraken.com/legal"
-              />
-            </label>
-            <div className="webCrawlerGrid">
-              <label>
-                Max pages
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={webMaxPages}
-                  onChange={(event) => setWebMaxPages(Number(event.target.value))}
-                />
-              </label>
-              <label>
-                Depth
-                <input
-                  type="number"
-                  min="0"
-                  max="3"
-                  value={webMaxDepth}
-                  onChange={(event) => setWebMaxDepth(Number(event.target.value))}
-                />
-              </label>
-            </div>
-            <button className="secondaryButton" disabled={crawlingWeb} onClick={handleWebCrawl}>
-              {crawlingWeb ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
-              {crawlingWeb ? 'Crawling...' : 'Crawl web pages'}
+          <div className="corpusLauncherCard">
+            <span>
+              {documents.length} PDFs | {webDocuments.length} web pages
+            </span>
+            <strong>Manage source documents, crawled pages, uploads, and indexing inputs in the central workspace.</strong>
+            <button className="secondaryButton" onClick={openCorpusManager}>
+              <BookOpen size={17} />
+              Manage corpus
             </button>
           </div>
-          {visibleDocuments.map((doc) => (
-            <div className="docRowWrap" key={doc.file_name}>
-              <a
-                className="docRow"
-                href={getDocumentUrl(doc.file_name)}
-                download={doc.file_name}
-              >
-                <FileText size={15} />
-                <span>{doc.file_name}</span>
-                <Download size={14} className="docDownloadIcon" />
-                <em>{bytesToKb(doc.bytes)}</em>
-              </a>
-              <button
-                className="docDeleteButton"
-                onClick={() => handleDeleteDocument(doc.file_name)}
-                disabled={deletingDocument === doc.file_name}
-                title={`Remove ${doc.file_name} from corpus`}
-              >
-                {deletingDocument === doc.file_name ? <Loader2 className="spin" size={14} /> : <Trash2 size={14} />}
-              </button>
-            </div>
-          ))}
-          {visibleWebDocuments.map((doc) => (
-            <div className="docRowWrap" key={doc.url ?? doc.file_name}>
-              <a className="docRow" href={doc.url} target="_blank" rel="noreferrer">
-                <FileText size={15} />
-                <span>{doc.file_name}</span>
-                <Download size={14} className="docDownloadIcon" />
-                <em>web | {bytesToKb(doc.bytes)}</em>
-              </a>
-            </div>
-          ))}
-          {documents.length + webDocuments.length > 7 && (
-            <button className="showMoreDocsButton" onClick={() => setShowAllDocuments((open) => !open)}>
-              {showAllDocuments ? 'Show fewer documents' : `+ ${documents.length + webDocuments.length - 7} more documents`}
-            </button>
-          )}
         </section>
 
         <section className="controlSection adminMetricsSection">
           <div className="sectionTitle">
             <LayoutDashboard size={17} />
             Evaluation Snapshot
+          </div>
+          <div className="corpusLauncherCard insightLauncherCard">
+            <span>Product insights</span>
+            <strong>Review top question themes, refusals, weak judge scores, human audit issues, and corpus gap signals.</strong>
+            <button className="secondaryButton" onClick={openInsightsDashboard}>
+              <BarChart3 size={17} />
+              Open insights
+            </button>
           </div>
           <div className="adminMetricGrid">
             <span>
@@ -1413,8 +1869,8 @@ export function App() {
           <div className="krakenLockup">
             <div className="krakenMark">K</div>
             <div>
-              <strong>Kraken Policy Assistant</strong>
-              <span>{isAdmin ? 'Admin workspace' : 'Academic MVP'}</span>
+              <strong>{centerTitle}</strong>
+              <span>{centerSubtitle}</span>
             </div>
           </div>
           <div className="headerActions">
@@ -1443,9 +1899,22 @@ export function App() {
                     Recent chats
                   </button>
                   {isAdmin && (
+                    <button onClick={openCorpusManager} role="menuitem">
+                      <BookOpen size={16} />
+                      Manage corpus
+                    </button>
+                  )}
+                  {isAdmin && (
+                    <button onClick={openInsightsDashboard} role="menuitem">
+                      <BarChart3 size={16} />
+                      Insights dashboard
+                    </button>
+                  )}
+                  {isAdmin && (
                     <button
                       onClick={() => {
                         setShowAdminDashboardPanel(true);
+                        setCenterView('chat');
                         setShowRecentChatsPanel(false);
                         setShowUserMenu(false);
                       }}
@@ -1465,6 +1934,230 @@ export function App() {
           </div>
         </header>
 
+        {isAdmin && centerView === 'corpus' ? (
+          <section className="corpusManager">
+            <aside className="corpusManagerSide">
+              <div className="corpusManagerTitle">
+                <BookOpen size={18} />
+                <div>
+                  <strong>Manage corpus</strong>
+                  <span>{documents.length + webDocuments.length} total sources</span>
+                </div>
+              </div>
+
+              <div className="corpusControlBlock">
+                <strong>Corpus type</strong>
+                <div className="segmented corpusSegmented">
+                  <button className={corpusTypeFilter === 'all' ? 'selected' : ''} onClick={() => setCorpusTypeFilter('all')}>
+                    All
+                  </button>
+                  <button className={corpusTypeFilter === 'pdf' ? 'selected' : ''} onClick={() => setCorpusTypeFilter('pdf')}>
+                    PDF
+                  </button>
+                  <button className={corpusTypeFilter === 'web' ? 'selected' : ''} onClick={() => setCorpusTypeFilter('web')}>
+                    Web
+                  </button>
+                </div>
+                <label>
+                  Sort by
+                  <select value={corpusSort} onChange={(event) => setCorpusSort(event.target.value as 'name' | 'pdf_first' | 'web_first' | 'size')}>
+                    <option value="name">Name</option>
+                    <option value="pdf_first">PDF first</option>
+                    <option value="web_first">Web first</option>
+                    <option value="size">Largest first</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="corpusControlBlock">
+                <strong>Upload PDFs</strong>
+                <label className="uploadDrop">
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    multiple
+                    onChange={(event) => {
+                      handleUpload(event.target.files);
+                      event.target.value = '';
+                    }}
+                    disabled={uploading}
+                  />
+                  {uploading ? 'Uploading...' : 'Upload PDF documents'}
+                </label>
+              </div>
+
+              <div className="webCrawlerCard">
+                <strong>Web scraper</strong>
+                <span>Add public Kraken pages, then rebuild indexes so they can be retrieved.</span>
+                <label>
+                  Seed URLs
+                  <textarea
+                    value={webSeedUrls}
+                    onChange={(event) => setWebSeedUrls(event.target.value)}
+                    rows={4}
+                    placeholder="https://www.kraken.com/legal"
+                  />
+                </label>
+                <div className="webCrawlerGrid">
+                  <label>
+                    Max pages
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={webMaxPages}
+                      onChange={(event) => setWebMaxPages(Number(event.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Depth
+                    <input
+                      type="number"
+                      min="0"
+                      max="3"
+                      value={webMaxDepth}
+                      onChange={(event) => setWebMaxDepth(Number(event.target.value))}
+                    />
+                  </label>
+                </div>
+                <button className="secondaryButton" disabled={crawlingWeb} onClick={handleWebCrawl}>
+                  {crawlingWeb ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
+                  {crawlingWeb ? 'Crawling...' : 'Crawl web pages'}
+                </button>
+                <button className="secondaryButton" disabled={detectingWebDuplicates || webDocuments.length === 0} onClick={handleDetectWebDuplicates}>
+                  {detectingWebDuplicates ? <Loader2 className="spin" size={17} /> : <Search size={17} />}
+                  {detectingWebDuplicates ? 'Checking...' : 'Detect duplicate pages'}
+                </button>
+                {webDuplicateReport && (
+                  <div className="duplicateReport">
+                    <strong>
+                      {webDuplicateReport.duplicate_group_count} duplicate group{webDuplicateReport.duplicate_group_count === 1 ? '' : 's'}
+                    </strong>
+                    <span>
+                      Checked {webDuplicateReport.total_pages} web page{webDuplicateReport.total_pages === 1 ? '' : 's'} at{' '}
+                      {Math.round(webDuplicateReport.similarity_threshold * 100)}% near-match threshold.
+                    </span>
+                    {webDuplicateReport.duplicate_groups.slice(0, 5).map((group, groupIndex) => (
+                      <article className="duplicateGroup" key={`${group.type}-${groupIndex}`}>
+                        <em>
+                          {group.type === 'exact' ? 'Exact duplicate' : 'Near duplicate'} | {Math.round(group.similarity * 100)}% similar
+                        </em>
+                        {group.pages.map((page) => (
+                          <a href={page.url} target="_blank" rel="noreferrer" key={page.url}>
+                            <span>{page.title}</span>
+                            <small>{page.url}</small>
+                          </a>
+                        ))}
+                      </article>
+                    ))}
+                    {webDuplicateReport.duplicate_groups.length > 5 && (
+                      <span>Showing first 5 groups. Use the corpus list to inspect or remove pages.</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </aside>
+
+            <section className="corpusManagerMain">
+              <div className="corpusHero">
+                <div>
+                  <span>Admin corpus workspace</span>
+                  <h1>Manage corpus</h1>
+                  <p>
+                    Review PDFs and crawled web pages before rebuilding the retrieval indexes. Keep this corpus tight:
+                    only sources that help answer realistic policy questions should stay here.
+                  </p>
+                </div>
+                <button className="secondaryButton compactAction" disabled={indexing} onClick={() => handleIngest(!indexed)}>
+                  {indexing ? <Loader2 className="spin" size={17} /> : <RefreshCw size={17} />}
+                  {indexed ? 'Refresh indexes' : 'Build indexes'}
+                </button>
+              </div>
+
+              <div className="corpusStatsRow">
+                <span>
+                  <em>PDFs</em>
+                  <strong>{documents.length}</strong>
+                </span>
+                <span>
+                  <em>Web pages</em>
+                  <strong>{webDocuments.length}</strong>
+                </span>
+                <span>
+                  <em>Fixed chunks</em>
+                  <strong>{status?.index_counts.fixed_size ?? 0}</strong>
+                </span>
+                <span>
+                  <em>Structure chunks</em>
+                  <strong>{status?.index_counts.structure_aware ?? 0}</strong>
+                </span>
+              </div>
+
+              {notice && <p className="notice">{notice}</p>}
+
+              <div className="corpusListHeader">
+                <strong>Sources</strong>
+                <span>
+                  Showing {corpusItems.length} {corpusTypeFilter === 'all' ? 'items' : `${corpusTypeFilter} items`}
+                </span>
+              </div>
+
+              <div className="corpusSourceList">
+                {corpusItems.map((doc) => {
+                  const isWeb = doc.source_type === 'web';
+                  const deletingKey = isWeb ? doc.url : doc.file_name;
+                  return (
+                    <div className="corpusSourceRow" key={doc.url ?? doc.file_name}>
+                      <a
+                        className="corpusSourceLink"
+                        href={isWeb ? doc.url : getDocumentUrl(doc.file_name)}
+                        target={isWeb ? '_blank' : undefined}
+                        rel={isWeb ? 'noreferrer' : undefined}
+                        download={isWeb ? undefined : doc.file_name}
+                      >
+                        <FileText size={16} />
+                        <span>
+                          <strong>{doc.file_name}</strong>
+                          <em>{isWeb ? doc.url : 'PDF document'}</em>
+                        </span>
+                        <small>{isWeb ? 'web' : 'pdf'}</small>
+                        <small>{bytesToKb(doc.bytes)}</small>
+                        <Download size={15} />
+                      </a>
+                      <button
+                        className="docDeleteButton"
+                        onClick={() => (isWeb ? handleDeleteWebDocument(doc) : handleDeleteDocument(doc.file_name))}
+                        disabled={deletingDocument === deletingKey}
+                        title={`Remove ${doc.file_name} from corpus`}
+                      >
+                        {deletingDocument === deletingKey ? <Loader2 className="spin" size={14} /> : <Trash2 size={14} />}
+                      </button>
+                    </div>
+                  );
+                })}
+                {corpusItems.length === 0 && (
+                  <div className="corpusEmpty">
+                    <BookOpen size={22} />
+                    <strong>No sources match this filter.</strong>
+                    <span>Try switching corpus type or upload/crawl a source.</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          </section>
+        ) : isAdmin && centerView === 'insights' ? (
+          <AdminInsightsDashboard
+            insights={adminInsights}
+            loading={insightsLoading}
+            notice={notice}
+            onRefresh={refreshAdminInsights}
+            showResolved={showResolvedInsights}
+            onShowResolvedChange={handleShowResolvedInsights}
+            resolvingKey={resolvingInsightKey}
+            onResolve={handleResolveInsight}
+          />
+        ) : (
+          <>
         <section className="conversation">
           {conversation.length === 0 && (
             <>
@@ -1639,6 +2332,8 @@ export function App() {
             </a>
             .
           </footer>
+        )}
+          </>
         )}
       </section>
 

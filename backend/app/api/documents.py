@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.api.deps import require_admin
@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.database import bump_corpus_version, bump_index_version, get_connection, get_corpus_index_versions
 from app.schemas import WebCrawlRequest, WebCrawlResponse
 from app.services.vector_store import VectorStore
-from app.services.web_scraper import crawl_web_pages, load_web_records
+from app.services.web_scraper import crawl_web_pages, delete_web_record, detect_duplicate_web_records, load_web_records
 
 
 router = APIRouter()
@@ -35,6 +35,14 @@ def _resolve_pdf_file(file_name: str) -> Path:
 
 
 def _remove_processed_chunks(file_name: str) -> dict[str, int]:
+    return _remove_processed_chunks_where("file_name", file_name)
+
+
+def _remove_processed_chunks_by_source_path(source_path: str) -> dict[str, int]:
+    return _remove_processed_chunks_where("source_path", source_path)
+
+
+def _remove_processed_chunks_where(field_name: str, value: str) -> dict[str, int]:
     removed: dict[str, int] = {}
     for path in settings.processed_dir.glob("chunks_*.jsonl"):
         kept: list[str] = []
@@ -47,7 +55,7 @@ def _remove_processed_chunks(file_name: str) -> dict[str, int]:
             except json.JSONDecodeError:
                 kept.append(line)
                 continue
-            if record.get("file_name") == file_name:
+            if record.get(field_name) == value:
                 removed_count += 1
             else:
                 kept.append(line)
@@ -129,6 +137,43 @@ def crawl_web_corpus(payload: WebCrawlRequest, _: dict = Depends(require_admin))
             corpus_version = get_corpus_index_versions(conn)["corpus_version"]
     result["corpus_version"] = corpus_version
     return WebCrawlResponse(**result)
+
+
+@router.get("/web-crawl/duplicates")
+def web_corpus_duplicates(
+    similarity_threshold: float = Query(default=0.86, ge=0.5, le=1.0),
+    _: dict = Depends(require_admin),
+) -> dict:
+    return detect_duplicate_web_records(
+        settings.resolve_web_corpus_dir(),
+        similarity_threshold=similarity_threshold,
+    )
+
+
+@router.delete("/web-crawl")
+def delete_web_corpus_item(url: str = Query(..., min_length=1), _: dict = Depends(require_admin)) -> dict:
+    deleted_record = delete_web_record(url, settings.resolve_web_corpus_dir())
+    if deleted_record is None:
+        raise HTTPException(status_code=404, detail="Web corpus item not found")
+
+    vector_deleted = VectorStore().delete_source_path(deleted_record.final_url)
+    processed_deleted = _remove_processed_chunks_by_source_path(deleted_record.final_url)
+    corpus_version = bump_corpus_version()
+    index_version = bump_index_version()
+    return {
+        "ok": True,
+        "deleted": {
+            "file_name": deleted_record.title,
+            "bytes": len(deleted_record.text.encode("utf-8")),
+            "source_type": "web",
+            "url": deleted_record.final_url,
+        },
+        "vector_chunks_deleted": vector_deleted,
+        "processed_chunks_deleted": processed_deleted,
+        "corpus_version": corpus_version,
+        "index_version": index_version,
+        "web_corpus_dir": str(settings.resolve_web_corpus_dir()),
+    }
 
 
 @router.post("/upload")

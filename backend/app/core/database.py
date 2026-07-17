@@ -142,6 +142,19 @@ def init_db() -> None:
                 FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
             );
 
+            CREATE TABLE IF NOT EXISTS insight_resolutions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                issue_type TEXT NOT NULL,
+                item_key TEXT NOT NULL,
+                note TEXT,
+                resolved_by INTEGER NOT NULL,
+                resolved_at TEXT NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL,
+                UNIQUE(issue_type, item_key),
+                FOREIGN KEY(resolved_by) REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL,

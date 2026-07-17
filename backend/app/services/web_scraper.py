@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Iterable
+from xml.etree import ElementTree
 from urllib import robotparser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urldefrag, urljoin, urlparse
@@ -28,6 +29,7 @@ except Exception:
     pass
 
 SSL_CONTEXT = ssl.create_default_context()
+SITEMAP_LIMIT = 5000
 
 
 @dataclass
@@ -185,6 +187,24 @@ def _looks_like_html_url(url: str) -> bool:
     return not path.endswith(blocked_exts)
 
 
+def _matches_path_filters(
+    url: str,
+    include_path_patterns: list[str] | None = None,
+    exclude_path_patterns: list[str] | None = None,
+) -> bool:
+    path = urlparse(url).path or "/"
+    if include_path_patterns and not any(re.search(pattern, path, re.I) for pattern in include_path_patterns):
+        return False
+    if exclude_path_patterns and any(re.search(pattern, path, re.I) for pattern in exclude_path_patterns):
+        return False
+    return True
+
+
+def _sleep_if_needed(delay_seconds: float) -> None:
+    if delay_seconds > 0:
+        time.sleep(delay_seconds)
+
+
 class RobotsCache:
     def __init__(self, user_agent: str) -> None:
         self.user_agent = user_agent
@@ -223,6 +243,109 @@ def _fetch_html(url: str, user_agent: str, timeout: float) -> tuple[str, str, in
     return html, final_url, status, content_type
 
 
+def _fetch_text(url: str, user_agent: str, timeout: float) -> str:
+    request = Request(url, headers={"User-Agent": user_agent})
+    with urlopen(request, timeout=timeout, context=SSL_CONTEXT) as response:
+        raw = response.read()
+    return raw.decode("utf-8", errors="replace")
+
+
+def fetch_robots_sitemaps(
+    root_url: str,
+    user_agent: str | None = None,
+    timeout_seconds: float | None = None,
+) -> list[str]:
+    user_agent = user_agent or settings.web_crawl_user_agent
+    timeout_seconds = settings.web_crawl_timeout_seconds if timeout_seconds is None else timeout_seconds
+    parsed = urlparse(root_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"Invalid root URL: {root_url}")
+    robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+    text = _fetch_text(robots_url, user_agent, timeout_seconds)
+    sitemaps: list[str] = []
+    for line in text.splitlines():
+        if line.lower().startswith("sitemap:"):
+            value = line.split(":", 1)[1].strip()
+            if value:
+                sitemaps.append(value)
+    return sitemaps
+
+
+def _xml_urls(xml_text: str) -> tuple[list[str], list[str]]:
+    root = ElementTree.fromstring(xml_text.encode("utf-8"))
+    locs = [
+        (element.text or "").strip()
+        for element in root.iter()
+        if element.tag.lower().endswith("loc") and (element.text or "").strip()
+    ]
+    sitemap_urls = [url for url in locs if urlparse(url).path.lower().endswith(".xml")]
+    page_urls = [url for url in locs if not urlparse(url).path.lower().endswith(".xml")]
+    return sitemap_urls, page_urls
+
+
+def expand_sitemap_urls(
+    sitemap_urls: list[str],
+    allowed_domains: list[str] | None = None,
+    max_urls: int = SITEMAP_LIMIT,
+    include_path_patterns: list[str] | None = None,
+    exclude_path_patterns: list[str] | None = None,
+    delay_seconds: float | None = None,
+    user_agent: str | None = None,
+    timeout_seconds: float | None = None,
+) -> dict:
+    user_agent = user_agent or settings.web_crawl_user_agent
+    timeout_seconds = settings.web_crawl_timeout_seconds if timeout_seconds is None else timeout_seconds
+    delay_seconds = settings.web_crawl_delay_seconds if delay_seconds is None else delay_seconds
+    allowed = {
+        domain.strip().lower()
+        for domain in (allowed_domains or settings.get_default_allowed_web_domains())
+        if domain.strip()
+    }
+
+    queue = list(dict.fromkeys(sitemap_urls))
+    visited_sitemaps: set[str] = set()
+    page_urls: list[str] = []
+    skipped: list[dict[str, str]] = []
+
+    while queue and len(page_urls) < max_urls:
+        sitemap_url = queue.pop(0)
+        if sitemap_url in visited_sitemaps:
+            continue
+        visited_sitemaps.add(sitemap_url)
+        if not _domain_allowed(sitemap_url, allowed):
+            skipped.append({"url": sitemap_url, "reason": "sitemap_outside_allowed_domains"})
+            continue
+        try:
+            xml_text = _fetch_text(sitemap_url, user_agent, timeout_seconds)
+            child_sitemaps, child_pages = _xml_urls(xml_text)
+        except (HTTPError, URLError, TimeoutError, ElementTree.ParseError, ValueError) as exc:
+            skipped.append({"url": sitemap_url, "reason": str(exc)[:200]})
+            _sleep_if_needed(delay_seconds)
+            continue
+        _sleep_if_needed(delay_seconds)
+        for child_sitemap in child_sitemaps:
+            if child_sitemap not in visited_sitemaps:
+                queue.append(child_sitemap)
+        for page_url in child_pages:
+            canonical = _canonical_url(page_url)
+            if (
+                canonical
+                and _domain_allowed(canonical, allowed)
+                and _looks_like_html_url(canonical)
+                and _matches_path_filters(canonical, include_path_patterns, exclude_path_patterns)
+                and canonical not in page_urls
+            ):
+                page_urls.append(canonical)
+                if len(page_urls) >= max_urls:
+                    break
+
+    return {
+        "urls": page_urls[:max_urls],
+        "sitemaps_visited": len(visited_sitemaps),
+        "skipped": skipped[:50],
+    }
+
+
 def _record_to_page(record: WebPageRecord, page_num: int = 1) -> PageRecord:
     title = record.title or urlparse(record.final_url).path.strip("/") or record.final_url
     parsed = urlparse(record.final_url)
@@ -252,8 +375,24 @@ def save_web_records(records: Iterable[WebPageRecord], output_dir: Path | None =
         all_records[record.final_url] = record
     with path.open("w", encoding="utf-8") as f:
         for record in sorted(all_records.values(), key=lambda item: item.final_url):
-            f.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
+            f.write(json.dumps(asdict(record), ensure_ascii=True) + "\n")
     return path
+
+
+def delete_web_record(url: str, web_dir: Path | None = None) -> WebPageRecord | None:
+    target = url.strip().rstrip("/")
+    records = load_web_records(web_dir)
+    kept: list[WebPageRecord] = []
+    deleted: WebPageRecord | None = None
+    for record in records:
+        record_urls = {record.url.strip().rstrip("/"), record.final_url.strip().rstrip("/")}
+        if target in record_urls:
+            deleted = record
+            continue
+        kept.append(record)
+    if deleted is not None:
+        save_web_records(kept, output_dir=web_dir, merge=False)
+    return deleted
 
 
 def load_web_records(web_dir: Path | None = None) -> list[WebPageRecord]:
@@ -262,7 +401,9 @@ def load_web_records(web_dir: Path | None = None) -> list[WebPageRecord]:
     if not path.exists():
         return []
     records: list[WebPageRecord] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    with path.open("r", encoding="utf-8") as f:
+        lines = list(f)
+    for line in lines:
         if not line.strip():
             continue
         data = json.loads(line)
@@ -276,6 +417,98 @@ def load_web_corpus(web_dir: Path | None = None) -> list[PageRecord]:
     return clean_pages(pages)
 
 
+def _duplicate_normalize(text: str) -> str:
+    normalized = text.lower()
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+    return re.sub(r"\s+", " ", normalized).strip()
+
+
+def _word_shingles(text: str, size: int = 8) -> set[tuple[str, ...]]:
+    tokens = _duplicate_normalize(text).split()
+    if not tokens:
+        return set()
+    if len(tokens) <= size:
+        return {tuple(tokens)}
+    return {tuple(tokens[index : index + size]) for index in range(0, len(tokens) - size + 1)}
+
+
+def _jaccard_similarity(first: set[tuple[str, ...]], second: set[tuple[str, ...]]) -> float:
+    if not first or not second:
+        return 0.0
+    return len(first & second) / len(first | second)
+
+
+def detect_duplicate_web_records(
+    web_dir: Path | None = None,
+    similarity_threshold: float = 0.86,
+) -> dict:
+    records = load_web_records(web_dir)
+    exact_groups: dict[str, list[WebPageRecord]] = {}
+    normalized_by_url: dict[str, str] = {}
+    for record in records:
+        normalized = _duplicate_normalize(record.text)
+        if not normalized:
+            continue
+        normalized_by_url[record.final_url] = normalized
+        exact_groups.setdefault(normalized, []).append(record)
+
+    exact_duplicate_groups = [
+        {
+            "type": "exact",
+            "similarity": 1.0,
+            "pages": [
+                {
+                    "title": item.title,
+                    "url": item.final_url,
+                    "bytes": len(item.text.encode("utf-8")),
+                }
+                for item in group
+            ],
+        }
+        for group in exact_groups.values()
+        if len(group) > 1
+    ]
+
+    shingled = [(record, _word_shingles(record.text)) for record in records if record.text.strip()]
+    near_pairs = []
+    for left_index, (left_record, left_shingles) in enumerate(shingled):
+        for right_record, right_shingles in shingled[left_index + 1 :]:
+            if normalized_by_url.get(left_record.final_url) == normalized_by_url.get(right_record.final_url):
+                continue
+            similarity = _jaccard_similarity(left_shingles, right_shingles)
+            if similarity >= similarity_threshold:
+                near_pairs.append(
+                    {
+                        "type": "near",
+                        "similarity": round(similarity, 3),
+                        "pages": [
+                            {
+                                "title": left_record.title,
+                                "url": left_record.final_url,
+                                "bytes": len(left_record.text.encode("utf-8")),
+                            },
+                            {
+                                "title": right_record.title,
+                                "url": right_record.final_url,
+                                "bytes": len(right_record.text.encode("utf-8")),
+                            },
+                        ],
+                    }
+                )
+
+    duplicate_groups = exact_duplicate_groups + sorted(
+        near_pairs,
+        key=lambda item: item["similarity"],
+        reverse=True,
+    )
+    return {
+        "total_pages": len(records),
+        "similarity_threshold": similarity_threshold,
+        "duplicate_groups": duplicate_groups,
+        "duplicate_group_count": len(duplicate_groups),
+    }
+
+
 def crawl_web_pages(
     seed_urls: list[str],
     allowed_domains: list[str] | None = None,
@@ -284,6 +517,8 @@ def crawl_web_pages(
     delay_seconds: float | None = None,
     user_agent: str | None = None,
     timeout_seconds: float | None = None,
+    include_path_patterns: list[str] | None = None,
+    exclude_path_patterns: list[str] | None = None,
 ) -> dict:
     allowed = {
         domain.strip().lower()
@@ -308,7 +543,11 @@ def crawl_web_pages(
     queue: list[tuple[str, int]] = []
     for seed in seed_urls:
         canonical = _canonical_url(seed)
-        if canonical and _domain_allowed(canonical, allowed):
+        if canonical and _domain_allowed(canonical, allowed) and _matches_path_filters(
+            canonical,
+            include_path_patterns,
+            exclude_path_patterns,
+        ):
             queue.append((canonical, 0))
 
     robots = RobotsCache(user_agent)
@@ -328,14 +567,19 @@ def crawl_web_pages(
         if not _looks_like_html_url(url):
             skipped.append({"url": url, "reason": "non_html_extension"})
             continue
+        if not _matches_path_filters(url, include_path_patterns, exclude_path_patterns):
+            skipped.append({"url": url, "reason": "path_filter_excluded"})
+            continue
         if not robots.can_fetch(url):
             skipped.append({"url": url, "reason": "blocked_by_robots_txt"})
+            _sleep_if_needed(delay_seconds)
             continue
 
         try:
             html, final_url, status, content_type = _fetch_html(url, user_agent, timeout_seconds)
         except (HTTPError, URLError, TimeoutError, ValueError) as exc:
             skipped.append({"url": url, "reason": str(exc)[:200]})
+            _sleep_if_needed(delay_seconds)
             continue
 
         parser = ReadableHtmlParser(final_url)
@@ -364,11 +608,11 @@ def crawl_web_pages(
                     and canonical_link not in visited
                     and _domain_allowed(canonical_link, allowed)
                     and _looks_like_html_url(canonical_link)
+                    and _matches_path_filters(canonical_link, include_path_patterns, exclude_path_patterns)
                 ):
                     queue.append((canonical_link, depth + 1))
 
-        if delay_seconds > 0:
-            time.sleep(delay_seconds)
+        _sleep_if_needed(delay_seconds)
 
     output_path = save_web_records(records)
     return {
@@ -378,7 +622,9 @@ def crawl_web_pages(
         "skipped": skipped[:50],
         "output_path": str(output_path),
         "allowed_domains": sorted(allowed),
-        "seed_urls": seed_urls,
+        "seed_count": len(seed_urls),
+        "seed_urls": seed_urls[:100],
+        "seed_urls_truncated": len(seed_urls) > 100,
         "max_pages": max_pages,
         "max_depth": max_depth,
     }

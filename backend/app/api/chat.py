@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter, defaultdict
 from secrets import compare_digest
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -9,12 +10,15 @@ from app.api.deps import get_current_user, require_admin
 from app.core.config import settings
 from app.core.database import get_connection, get_retrieval_settings, utc_now
 from app.models import VALID_STRATEGIES
-from app.schemas import ChatRequest, CitationClickRequest, FeedbackRequest, HumanAuditRequest
+from app.schemas import ChatRequest, CitationClickRequest, FeedbackRequest, HumanAuditRequest, InsightResolutionRequest
+from app.services.openai_client import OpenAIService
 from app.services.rag import answer_question
 from app.services.supabase_audit import mirror_audit_event
 
 
 router = APIRouter()
+
+INSIGHT_RESOLUTION_TYPES = {"refused", "low_llm", "low_human", "missing_document"}
 
 
 def _decode_json(value: str | None) -> object | None:
@@ -29,6 +33,244 @@ def _decode_chat_row(row: dict) -> dict:
     item["evidence"] = _decode_json(item.pop("evidence_json"))
     item["judge"] = _decode_json(item.pop("judge_json"))
     return item
+
+
+CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
+    (
+        "Transfers and withdrawals",
+        ("transfer", "withdraw", "deposit", "kraken pay", "wrong address", "wrong network", "network"),
+    ),
+    (
+        "Risk disclosures",
+        ("micar", "risk disclosure", "financial risk", "risk-free", "white paper", "consensus", "collateral"),
+    ),
+    (
+        "Custody and safeguarding",
+        ("custody", "safeguard", "client asset", "segregat", "wind-down", "business continuity"),
+    ),
+    (
+        "Trading and order execution",
+        ("order", "execution", "trade", "trading venue", "specific instruction", "market order", "limit order"),
+    ),
+    (
+        "Privacy and data protection",
+        ("privacy", "personal data", "gdpr", "retention", "international transfer", "disclose personal"),
+    ),
+    (
+        "Terms, eligibility and complaints",
+        ("terms", "eligibility", "canada", "eea", "global", "complaint", "e-money", "unauthorized"),
+    ),
+    (
+        "Conflicts and vendors",
+        ("conflict", "vendor", "procurement", "group compan", "shareholder", "management influencing"),
+    ),
+    (
+        "Security and verification",
+        ("security", "credential", "breach", "account", "verification", "onboarding", "due diligence", "fraud"),
+    ),
+    (
+        "Fees, pricing and commercial policy",
+        ("fee", "price", "pricing", "commercial", "client type", "provisional condition"),
+    ),
+    (
+        "Web and product information",
+        ("what is kraken", "kraken pro", "website", "mobile app", "api", "staking", "margin", "futures", "support"),
+    ),
+]
+
+
+def _safe_decode_json(value: str | None) -> object | None:
+    if not value:
+        return None
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError:
+        return None
+
+
+def _categorise_question(question: str) -> str:
+    normalized = question.lower()
+    for label, terms in CATEGORY_RULES:
+        if any(term in normalized for term in terms):
+            return label
+    return "Other"
+
+
+def _judge_score(judge: object | None) -> int | None:
+    if not isinstance(judge, dict):
+        return None
+    try:
+        return int(judge.get("overall_score"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _judge_string(judge: object | None, key: str) -> str | None:
+    if not isinstance(judge, dict):
+        return None
+    value = judge.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _answer_preview(answer: str, limit: int = 180) -> str:
+    collapsed = " ".join(answer.split())
+    return collapsed if len(collapsed) <= limit else f"{collapsed[:limit].rstrip()}..."
+
+
+def _human_average(row: dict) -> float:
+    scores = [
+        row["groundedness_score"],
+        row["citation_score"],
+        row["relevance_score"],
+        row["completeness_score"],
+        row["clarity_score"],
+    ]
+    return sum(scores) / len(scores)
+
+
+def _insight_question_item(row: dict, judge: object | None, category: str) -> dict:
+    return {
+        "chat_log_id": row["id"],
+        "question": row["question"],
+        "answer_preview": _answer_preview(row["answer"]),
+        "category": category,
+        "strategy": row["chunking_strategy"],
+        "created_at": row["created_at"],
+        "user_email": row["email"],
+        "llm_score": _judge_score(judge),
+        "llm_verdict": _judge_string(judge, "verdict"),
+        "llm_notes": _judge_string(judge, "notes"),
+    }
+
+
+def _resolution_row(resolutions: dict[tuple[str, str], dict], issue_type: str, item_key: object) -> dict | None:
+    return resolutions.get((issue_type, str(item_key)))
+
+
+def _apply_resolution(item: dict, resolutions: dict[tuple[str, str], dict], issue_type: str, item_key: object) -> dict:
+    key = str(item_key)
+    resolution = _resolution_row(resolutions, issue_type, key)
+    item["issue_type"] = issue_type
+    item["item_key"] = key
+    item["resolved"] = resolution is not None
+    item["resolved_at"] = resolution["resolved_at"] if resolution else None
+    item["resolved_by_email"] = resolution["resolved_by_email"] if resolution else None
+    item["resolution_note"] = resolution["note"] if resolution else None
+    return item
+
+
+def _is_active_issue(
+    resolutions: dict[tuple[str, str], dict],
+    issue_type: str,
+    item_key: object,
+    include_resolved: bool,
+) -> bool:
+    return include_resolved or _resolution_row(resolutions, issue_type, item_key) is None
+
+
+def _generate_llm_insights(insight_payload: dict) -> dict:
+    if not settings.openai_api_key:
+        return {
+            "available": False,
+            "headline": "LLM insight generation is unavailable.",
+            "executive_summary": "Set OPENAI_API_KEY to generate a written management summary.",
+            "key_takeaways": [],
+            "suggested_actions": [],
+            "watchlist": [],
+            "error": "OPENAI_API_KEY is not configured.",
+        }
+
+    compact_payload = {
+        "summary": insight_payload["summary"],
+        "top_question_categories": insight_payload["top_question_categories"][:10],
+        "unanswered_or_refused_questions": [
+            {
+                "question": item["question"],
+                "category": item["category"],
+                "llm_score": item.get("llm_score"),
+                "llm_verdict": item.get("llm_verdict"),
+            }
+            for item in insight_payload["unanswered_or_refused_questions"][:8]
+        ],
+        "low_llm_judge_score_questions": [
+            {
+                "question": item["question"],
+                "category": item["category"],
+                "llm_score": item.get("llm_score"),
+                "llm_verdict": item.get("llm_verdict"),
+                "llm_notes": item.get("llm_notes"),
+            }
+            for item in insight_payload["low_llm_judge_score_questions"][:8]
+        ],
+        "low_human_audit_score_questions": [
+            {
+                "question": item["question"],
+                "category": item["category"],
+                "human_average_score": item.get("human_average_score"),
+                "overall_verdict": item.get("overall_verdict"),
+                "issue_tags": item.get("issue_tags", []),
+                "comment": item.get("comment"),
+            }
+            for item in insight_payload["low_human_audit_score_questions"][:8]
+        ],
+        "common_missing_documents": insight_payload["common_missing_documents"][:10],
+    }
+
+    prompt = f"""
+You are analysing an admin insights dashboard for a dissertation RAG chatbot over Kraken policy and web sources.
+Use only the dashboard data below. Do not invent counts, documents, users, or scores.
+
+Return valid JSON only using this schema:
+{{
+  "available": true,
+  "headline": "one concise sentence",
+  "executive_summary": "2-3 sentence management summary",
+  "key_takeaways": ["3-5 concise bullets"],
+  "suggested_actions": ["3-5 concrete product/corpus/retrieval actions"],
+  "watchlist": ["2-4 risks or follow-up checks"]
+}}
+
+Dashboard data:
+{json.dumps(compact_payload, ensure_ascii=True)}
+""".strip()
+
+    try:
+        result = OpenAIService().chat_with_metadata(
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You write concise product analytics summaries for an admin dashboard. "
+                        "Be practical, specific, and faithful to the supplied data."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.1,
+            response_format={"type": "json_object"},
+            max_tokens=900,
+        )
+        parsed = json.loads(result["content"])
+        if not isinstance(parsed, dict):
+            raise ValueError("LLM response was not a JSON object")
+        parsed["model"] = result.get("model")
+        parsed["generated_at"] = utc_now()
+        parsed["usage"] = {
+            "prompt_tokens": result.get("prompt_tokens"),
+            "completion_tokens": result.get("completion_tokens"),
+            "total_tokens": result.get("total_tokens"),
+        }
+        return parsed
+    except Exception as exc:
+        return {
+            "available": False,
+            "headline": "LLM insight generation failed.",
+            "executive_summary": "The dashboard metrics loaded, but the written LLM summary could not be generated.",
+            "key_takeaways": [],
+            "suggested_actions": [],
+            "watchlist": [],
+            "error": str(exc),
+        }
 
 
 @router.post("/query")
@@ -449,6 +691,293 @@ def admin_metrics(_: dict = Depends(require_admin)) -> dict:
             "unable_to_judge": audit_row["human_unable_to_judge"] or 0,
         },
         "citation_clicks": citation_row["citation_clicks"] or 0,
+    }
+
+
+@router.get("/admin-insights")
+def admin_insights(include_resolved: bool = False, _: dict = Depends(require_admin)) -> dict:
+    with get_connection() as conn:
+        log_rows = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT l.id, l.question, l.answer, l.chunking_strategy, l.citations_json,
+                       l.judge_json, l.retrieval_score, l.refused, l.created_at,
+                       u.email
+                FROM chat_logs l
+                JOIN users u ON u.id = l.user_id
+                ORDER BY l.created_at DESC, l.id DESC
+                """
+            ).fetchall()
+        ]
+        audit_rows = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT h.id AS audit_id, h.chat_log_id, h.groundedness_score, h.citation_score,
+                       h.relevance_score, h.completeness_score, h.clarity_score,
+                       h.overall_verdict, h.issue_tags_json, h.comment, h.reviewer_confidence,
+                       h.llm_overall_score, h.updated_at, l.question, l.answer,
+                       l.chunking_strategy, u.email
+                FROM human_audits h
+                JOIN chat_logs l ON l.id = h.chat_log_id
+                JOIN users u ON u.id = h.user_id
+                ORDER BY h.updated_at DESC, h.id DESC
+                """
+            ).fetchall()
+        ]
+        resolution_rows = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT r.issue_type, r.item_key, r.note, r.resolved_at, u.email AS resolved_by_email
+                FROM insight_resolutions r
+                JOIN users u ON u.id = r.resolved_by
+                WHERE r.active = 1
+                """
+            ).fetchall()
+        ]
+
+    resolutions = {
+        (row["issue_type"], row["item_key"]): row
+        for row in resolution_rows
+        if row["issue_type"] in INSIGHT_RESOLUTION_TYPES
+    }
+    category_stats: dict[str, dict] = defaultdict(
+        lambda: {
+            "category": "",
+            "total": 0,
+            "refusals": 0,
+            "low_llm": 0,
+            "low_human": 0,
+            "avg_llm_score": None,
+            "avg_human_score": None,
+            "_llm_scores": [],
+            "_human_scores": [],
+        }
+    )
+    refused_questions = []
+    low_llm_questions = []
+    gap_counter: Counter[str] = Counter()
+    gap_examples: dict[str, str] = {}
+    gap_signals: dict[str, set[str]] = defaultdict(set)
+
+    for row in log_rows:
+        category = _categorise_question(row["question"])
+        judge = _safe_decode_json(row["judge_json"])
+        llm_score = _judge_score(judge)
+        citations = _safe_decode_json(row["citations_json"])
+        no_citations = not citations
+        refused = bool(row["refused"])
+        refused_active = refused and _is_active_issue(resolutions, "refused", row["id"], include_resolved)
+        low_llm_active = (
+            llm_score is not None
+            and llm_score <= 3
+            and _is_active_issue(resolutions, "low_llm", row["id"], include_resolved)
+        )
+
+        stats = category_stats[category]
+        stats["category"] = category
+        stats["total"] += 1
+        if refused_active:
+            stats["refusals"] += 1
+        if llm_score is not None:
+            stats["_llm_scores"].append(llm_score)
+        if low_llm_active:
+            stats["low_llm"] += 1
+
+        if refused and (include_resolved or refused_active):
+            refused_questions.append(
+                _apply_resolution(
+                    _insight_question_item(row, judge, category),
+                    resolutions,
+                    "refused",
+                    row["id"],
+                )
+            )
+        if llm_score is not None and llm_score <= 3 and (include_resolved or low_llm_active):
+            low_llm_questions.append(
+                _apply_resolution(
+                    _insight_question_item(row, judge, category),
+                    resolutions,
+                    "low_llm",
+                    row["id"],
+                )
+            )
+
+        signals = []
+        if refused_active:
+            signals.append("refused")
+        if low_llm_active:
+            signals.append("low LLM judge score")
+        if no_citations:
+            signals.append("no citations")
+        if signals:
+            gap_counter[category] += 1
+            gap_examples.setdefault(category, row["question"])
+            for signal in signals:
+                gap_signals[category].add(signal)
+
+    low_human_questions = []
+    for row in audit_rows:
+        category = _categorise_question(row["question"])
+        average_score = _human_average(row)
+        issue_tags = _safe_decode_json(row["issue_tags_json"])
+        if not isinstance(issue_tags, list):
+            issue_tags = []
+
+        stats = category_stats[category]
+        stats["category"] = category
+        stats["_human_scores"].append(average_score)
+
+        needs_attention = average_score < 4 or row["overall_verdict"] in {"partial", "fail", "unable_to_judge"}
+        low_human_active = (
+            needs_attention
+            and _is_active_issue(resolutions, "low_human", row["audit_id"], include_resolved)
+        )
+        if low_human_active:
+            stats["low_human"] += 1
+        if needs_attention and (include_resolved or low_human_active):
+            low_human_questions.append(
+                _apply_resolution(
+                    {
+                        "audit_id": row["audit_id"],
+                        "chat_log_id": row["chat_log_id"],
+                        "question": row["question"],
+                        "answer_preview": _answer_preview(row["answer"]),
+                        "category": category,
+                        "strategy": row["chunking_strategy"],
+                        "created_at": row["updated_at"],
+                        "user_email": row["email"],
+                        "human_average_score": round(average_score, 2),
+                        "overall_verdict": row["overall_verdict"],
+                        "reviewer_confidence": row["reviewer_confidence"],
+                        "comment": row["comment"],
+                        "issue_tags": issue_tags,
+                        "llm_overall_score": row["llm_overall_score"],
+                    },
+                    resolutions,
+                    "low_human",
+                    row["audit_id"],
+                )
+            )
+
+        if (
+            low_human_active
+            and any(tag in issue_tags for tag in ("wrong_document", "missing_detail", "unnecessary_refusal", "citation_mismatch"))
+        ):
+            gap_counter[category] += 1
+            gap_examples.setdefault(category, row["question"])
+            for tag in issue_tags:
+                gap_signals[category].add(tag.replace("_", " "))
+
+    top_categories = []
+    for stats in category_stats.values():
+        llm_scores = stats.pop("_llm_scores")
+        human_scores = stats.pop("_human_scores")
+        stats["avg_llm_score"] = round(sum(llm_scores) / len(llm_scores), 2) if llm_scores else None
+        stats["avg_human_score"] = round(sum(human_scores) / len(human_scores), 2) if human_scores else None
+        top_categories.append(stats)
+
+    top_categories.sort(key=lambda item: (-item["total"], item["category"]))
+    low_llm_questions.sort(key=lambda item: ((item["llm_score"] or 99), item["created_at"]), reverse=False)
+    low_human_questions.sort(key=lambda item: (item["human_average_score"], item["created_at"]), reverse=False)
+
+    common_missing_documents = []
+    for category, count in gap_counter.most_common():
+        if not _is_active_issue(resolutions, "missing_document", category, include_resolved):
+            continue
+        common_missing_documents.append(
+            _apply_resolution(
+                {
+                    "topic": category,
+                    "count": count,
+                    "representative_question": gap_examples.get(category),
+                    "signals": sorted(gap_signals[category]),
+                },
+                resolutions,
+                "missing_document",
+                category,
+            )
+        )
+        if len(common_missing_documents) >= 10:
+            break
+
+    resolved_counts: Counter[str] = Counter(row["issue_type"] for row in resolutions.values())
+
+    insight_payload = {
+        "generated_at": utc_now(),
+        "include_resolved": include_resolved,
+        "resolved_counts": {
+            "refused": resolved_counts["refused"],
+            "low_llm": resolved_counts["low_llm"],
+            "low_human": resolved_counts["low_human"],
+            "missing_document": resolved_counts["missing_document"],
+        },
+        "summary": {
+            "total_questions_analyzed": len(log_rows),
+            "total_refusals": len(refused_questions),
+            "low_llm_score_questions": len(low_llm_questions),
+            "low_human_score_questions": len(low_human_questions),
+            "corpus_gap_topics": len(common_missing_documents),
+        },
+        "top_question_categories": top_categories[:10],
+        "unanswered_or_refused_questions": refused_questions[:12],
+        "low_llm_judge_score_questions": low_llm_questions[:12],
+        "low_human_audit_score_questions": low_human_questions[:12],
+        "common_missing_documents": common_missing_documents,
+        "rag_evaluation_note": (
+            "Keep RAG evaluation as a separate admin dashboard because Precision@K, Recall@K, F1@K, "
+            "and gold-standard audit results measure retrieval quality rather than user demand."
+        ),
+    }
+    insight_payload["llm_generated_insights"] = _generate_llm_insights(insight_payload)
+    return insight_payload
+
+
+@router.post("/admin-insights/resolve")
+def resolve_admin_insight(payload: InsightResolutionRequest, user: dict = Depends(require_admin)) -> dict:
+    issue_type = payload.issue_type.strip().lower()
+    item_key = payload.item_key.strip()
+    if issue_type not in INSIGHT_RESOLUTION_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid insight issue type")
+    if not item_key:
+        raise HTTPException(status_code=400, detail="Missing insight item key")
+
+    now = utc_now()
+    with get_connection() as conn:
+        if payload.resolved:
+            conn.execute(
+                """
+                INSERT INTO insight_resolutions (
+                    issue_type, item_key, note, resolved_by, resolved_at, active, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 1, ?)
+                ON CONFLICT(issue_type, item_key) DO UPDATE SET
+                    note = excluded.note,
+                    resolved_by = excluded.resolved_by,
+                    resolved_at = excluded.resolved_at,
+                    active = 1,
+                    updated_at = excluded.updated_at
+                """,
+                (issue_type, item_key, payload.note, user["id"], now, now),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE insight_resolutions
+                SET active = 0, updated_at = ?
+                WHERE issue_type = ? AND item_key = ?
+                """,
+                (now, issue_type, item_key),
+            )
+
+    return {
+        "ok": True,
+        "issue_type": issue_type,
+        "item_key": item_key,
+        "resolved": payload.resolved,
+        "updated_at": now,
     }
 
 

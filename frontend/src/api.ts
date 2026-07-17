@@ -1,4 +1,5 @@
 import type {
+  AdminInsights,
   AdminMetrics,
   ChatHistorySession,
   ChatHistoryItem,
@@ -7,11 +8,13 @@ import type {
   DocumentItem,
   HumanAuditPayload,
   IndexStrategy,
+  InsightIssueType,
   RetrievalSettings,
   StatusResponse,
   Strategy,
   User,
   WebCrawlResponse,
+  WebDuplicateReport,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -76,6 +79,10 @@ export async function crawlWebCorpus(payload: {
   });
 }
 
+export async function detectWebDuplicates(similarityThreshold = 0.86): Promise<WebDuplicateReport> {
+  return request(`/api/documents/web-crawl/duplicates?similarity_threshold=${similarityThreshold}`);
+}
+
 export async function uploadDocuments(files: File[]): Promise<{ uploaded: DocumentItem[]; pdf_dir: string }> {
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file));
@@ -95,6 +102,20 @@ export async function deleteDocument(fileName: string): Promise<{
   pdf_dir: string;
 }> {
   return request(`/api/documents/${encodeURIComponent(fileName)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function deleteWebCorpusItem(url: string): Promise<{
+  ok: boolean;
+  deleted: DocumentItem;
+  vector_chunks_deleted: Record<IndexStrategy, number>;
+  processed_chunks_deleted: Record<string, number>;
+  corpus_version: number;
+  index_version: number;
+  web_corpus_dir: string;
+}> {
+  return request(`/api/documents/web-crawl?url=${encodeURIComponent(url)}`, {
     method: 'DELETE',
   });
 }
@@ -173,6 +194,22 @@ export async function trackCitationClick(payload: CitationClickPayload) {
 
 export async function getAdminMetrics(): Promise<AdminMetrics> {
   return request('/api/chat/admin-metrics');
+}
+
+export async function getAdminInsights(includeResolved = false): Promise<AdminInsights> {
+  return request(`/api/chat/admin-insights?include_resolved=${includeResolved ? 'true' : 'false'}`);
+}
+
+export async function resolveAdminInsight(payload: {
+  issue_type: InsightIssueType;
+  item_key: string;
+  resolved: boolean;
+  note?: string;
+}): Promise<{ ok: boolean; issue_type: InsightIssueType; item_key: string; resolved: boolean; updated_at: string }> {
+  return request('/api/chat/admin-insights/resolve', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export function getDocumentUrl(fileName: string, pageStart?: number) {

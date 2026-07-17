@@ -20,7 +20,7 @@ class OpenAIService:
     def __init__(self) -> None:
         if not settings.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY is not set. Add it to backend/.env first.")
-        self.client = OpenAI(api_key=settings.openai_api_key)
+        self.client = OpenAI(api_key=settings.openai_api_key, timeout=60.0, max_retries=2)
 
     @staticmethod
     def _handle_openai_error(exc: Exception) -> None:
