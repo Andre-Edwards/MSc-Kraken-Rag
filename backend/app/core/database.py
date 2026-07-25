@@ -544,7 +544,14 @@ def human_audit_prompt_for_chat(
     }
 
 
-def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: str, role: str = "user") -> None:
+def _seed_user(
+    conn: sqlite3.Connection,
+    email: str,
+    full_name: str,
+    password: str,
+    role: str = "user",
+    reset_password: bool = False,
+) -> None:
     existing = conn.execute(
         "SELECT id, role FROM users WHERE lower(email) = lower(?)",
         (email,),
@@ -554,6 +561,11 @@ def _seed_user(conn: sqlite3.Connection, email: str, full_name: str, password: s
             conn.execute(
                 "UPDATE users SET role = ? WHERE id = ?",
                 (role, existing["id"]),
+            )
+        if reset_password:
+            conn.execute(
+                "UPDATE users SET full_name = ?, password_hash = ? WHERE id = ?",
+                (full_name, hash_password(password), existing["id"]),
             )
         return
     conn.execute(
@@ -582,4 +594,5 @@ def seed_demo_user() -> None:
                     account["email"],
                     account["full_name"],
                     account["password"],
+                    reset_password=True,
                 )

@@ -31,10 +31,10 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
     admin_password: str = "admin1234"
     seed_testing_users: bool = True
-    testing_account_count: int = 10
+    testing_account_count: int = 20
     testing_account_email_prefix: str = "tester"
     testing_account_domain: str = "example.com"
-    testing_account_password_prefix: str = "kraken-test-"
+    testing_account_password_prefix: str = "tester"
     admin_export_token: str | None = None
     supabase_url: str | None = None
     supabase_service_role_key: str | None = None

@@ -46,10 +46,10 @@ DEMO_PASSWORD=demo1234
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=replace-with-a-private-admin-password
 SEED_TESTING_USERS=true
-TESTING_ACCOUNT_COUNT=10
+TESTING_ACCOUNT_COUNT=20
 TESTING_ACCOUNT_EMAIL_PREFIX=tester
 TESTING_ACCOUNT_DOMAIN=example.com
-TESTING_ACCOUNT_PASSWORD_PREFIX=kraken-test-
+TESTING_ACCOUNT_PASSWORD_PREFIX=tester
 ADMIN_EXPORT_TOKEN=replace-with-a-private-export-token
 KRAKEN_PDF_DIR=/opt/render/project/src/data/kraken_PDFs
 CHROMA_DIR=/var/data/chroma
@@ -62,15 +62,15 @@ PYTHON_VERSION=3.12.8
 
 On the first deploy, Render will index the PDFs before the backend starts. Later deploys reuse `/var/data/chroma`.
 
-The backend seeds one admin user, one demo user, and 10 testing users on startup:
+The backend seeds one admin user, one demo user, and 20 testing users on startup:
 
 ```text
 admin@example.com / your ADMIN_PASSWORD value
 demo@example.com / demo1234
-tester01@example.com / kraken-test-01
-tester02@example.com / kraken-test-02
+tester01@example.com / tester01
+tester02@example.com / tester02
 ...
-tester10@example.com / kraken-test-10
+tester20@example.com / tester20
 ```
 
 To export all user testing logs after signing in, call:
