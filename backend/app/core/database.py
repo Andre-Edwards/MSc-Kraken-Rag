@@ -10,13 +10,14 @@ from app.core.security import hash_password
 
 
 def seeded_testing_accounts() -> list[dict[str, str]]:
+    account_count = max(settings.testing_account_count, 20)
     return [
         {
             "email": f"{settings.testing_account_email_prefix}{index:02d}@{settings.testing_account_domain}",
             "full_name": f"Testing User {index:02d}",
             "password": f"{settings.testing_account_password_prefix}{index:02d}",
         }
-        for index in range(1, settings.testing_account_count + 1)
+        for index in range(1, account_count + 1)
     ]
 
 
