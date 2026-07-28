@@ -182,6 +182,20 @@ export interface HumanAuditPayload {
   reviewer_confidence: 'low' | 'medium' | 'high';
 }
 
+export interface DemoFeedbackPayload {
+  role_department?: string;
+  ease_score: number;
+  helpfulness_score: number;
+  trustworthiness_score: number;
+  citations_useful: 'yes' | 'somewhat' | 'no';
+  incorrect_or_misleading: boolean;
+  incorrect_notes?: string;
+  missing_expectation?: string;
+  improvement?: string;
+  would_use_at_work: 'yes' | 'maybe' | 'no';
+  final_comments?: string;
+}
+
 export interface AdminMetrics {
   total_chats: number;
   active_users: number;

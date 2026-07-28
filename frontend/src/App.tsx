@@ -50,6 +50,7 @@ import {
   login,
   me,
   resolveAdminInsight,
+  sendDemoFeedback,
   sendFeedback,
   sendHumanAudit,
   setToken,
@@ -63,6 +64,7 @@ import type {
   ChatHistoryItem,
   ChatHistorySession,
   ChatResponse,
+  DemoFeedbackPayload,
   DocumentItem,
   HumanAuditPayload,
   InsightIssueType,
@@ -1029,6 +1031,231 @@ function UsagePolicyModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+type DemoFeedbackFormState = Omit<
+  DemoFeedbackPayload,
+  'ease_score' | 'helpfulness_score' | 'trustworthiness_score'
+> & {
+  ease_score: number | '';
+  helpfulness_score: number | '';
+  trustworthiness_score: number | '';
+};
+
+const initialDemoFeedback: DemoFeedbackFormState = {
+  role_department: '',
+  ease_score: '',
+  helpfulness_score: '',
+  trustworthiness_score: '',
+  citations_useful: 'somewhat',
+  incorrect_or_misleading: false,
+  incorrect_notes: '',
+  missing_expectation: '',
+  improvement: '',
+  would_use_at_work: 'maybe',
+  final_comments: '',
+};
+
+function DemoFeedbackModal({ onClose }: { onClose: () => void }) {
+  const [form, setForm] = useState<DemoFeedbackFormState>(initialDemoFeedback);
+  const [submitting, setSubmitting] = useState(false);
+  const [status, setStatus] = useState('');
+
+  function update<K extends keyof DemoFeedbackFormState>(key: K, value: DemoFeedbackFormState[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function optionalText(value?: string) {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  }
+
+  const canSubmit =
+    form.ease_score !== '' && form.helpfulness_score !== '' && form.trustworthiness_score !== '';
+
+  async function submitFeedback(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSubmit) {
+      setStatus('Please score ease, helpfulness, and trustworthiness.');
+      return;
+    }
+
+    setSubmitting(true);
+    setStatus('');
+    try {
+      const easeScore = Number(form.ease_score);
+      const helpfulnessScore = Number(form.helpfulness_score);
+      const trustworthinessScore = Number(form.trustworthiness_score);
+      await sendDemoFeedback({
+        role_department: optionalText(form.role_department),
+        ease_score: easeScore,
+        helpfulness_score: helpfulnessScore,
+        trustworthiness_score: trustworthinessScore,
+        citations_useful: form.citations_useful,
+        incorrect_or_misleading: Boolean(optionalText(form.incorrect_notes)),
+        incorrect_notes: optionalText(form.incorrect_notes),
+        missing_expectation: optionalText(form.missing_expectation),
+        improvement: optionalText(form.improvement),
+        would_use_at_work: form.would_use_at_work,
+        final_comments: optionalText(form.final_comments),
+      });
+      setStatus('Thank you, your demo feedback was saved.');
+      setForm(initialDemoFeedback);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Could not save demo feedback');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modalBackdrop demoFeedbackOverlay" role="dialog" aria-modal="true" aria-labelledby="demo-feedback-title">
+      <form className="policyModal demoFeedbackModal" onSubmit={submitFeedback}>
+        <div className="modalHeader">
+          <div>
+            <p className="eyebrow">Post-demo questionnaire</p>
+            <h2 id="demo-feedback-title">Demo feedback</h2>
+            <span>Short feedback for the dissertation evaluation.</span>
+          </div>
+          <button type="button" className="iconButton" onClick={onClose} aria-label="Close demo feedback">
+            Close
+          </button>
+        </div>
+
+        <div className="demoFeedbackBody">
+          <label>
+            Role or general department <span>optional</span>
+            <input
+              value={form.role_department ?? ''}
+              onChange={(event) => update('role_department', event.target.value)}
+              placeholder="Compliance, Legal, Support, Product, Other"
+            />
+          </label>
+
+          <div className="demoScoreGrid">
+            <label>
+              Ease of use
+              <select
+                value={form.ease_score}
+                onChange={(event) => update('ease_score', Number(event.target.value))}
+                required
+              >
+                <option value="">Select</option>
+                <option value={1}>1 - Very difficult</option>
+                <option value={2}>2 - Difficult</option>
+                <option value={3}>3 - Neutral</option>
+                <option value={4}>4 - Easy</option>
+                <option value={5}>5 - Very easy</option>
+              </select>
+            </label>
+            <label>
+              Helpfulness
+              <select
+                value={form.helpfulness_score}
+                onChange={(event) => update('helpfulness_score', Number(event.target.value))}
+                required
+              >
+                <option value="">Select</option>
+                <option value={1}>1 - Not helpful</option>
+                <option value={2}>2 - Slightly helpful</option>
+                <option value={3}>3 - Neutral</option>
+                <option value={4}>4 - Helpful</option>
+                <option value={5}>5 - Very helpful</option>
+              </select>
+            </label>
+            <label>
+              Trustworthiness
+              <select
+                value={form.trustworthiness_score}
+                onChange={(event) => update('trustworthiness_score', Number(event.target.value))}
+                required
+              >
+                <option value="">Select</option>
+                <option value={1}>1 - Not trustworthy</option>
+                <option value={2}>2 - Slightly trustworthy</option>
+                <option value={3}>3 - Neutral</option>
+                <option value={4}>4 - Trustworthy</option>
+                <option value={5}>5 - Very trustworthy</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="demoCompactGrid">
+            <label>
+              Were citations useful?
+              <select
+                value={form.citations_useful}
+                onChange={(event) => update('citations_useful', event.target.value as DemoFeedbackPayload['citations_useful'])}
+              >
+                <option value="yes">Yes</option>
+                <option value="somewhat">Somewhat</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            <label>
+              Would you use this at work?
+              <select
+                value={form.would_use_at_work}
+                onChange={(event) => update('would_use_at_work', event.target.value as DemoFeedbackPayload['would_use_at_work'])}
+              >
+                <option value="yes">Yes</option>
+                <option value="maybe">Maybe</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Was there an answer that seemed incorrect, incomplete, or misleading, and why?
+            <textarea
+              value={form.incorrect_notes ?? ''}
+              onChange={(event) => update('incorrect_notes', event.target.value)}
+              rows={3}
+              placeholder="Optional"
+            />
+          </label>
+
+          <label>
+            Was there anything you expected it to answer but it could not?
+            <textarea
+              value={form.missing_expectation ?? ''}
+              onChange={(event) => update('missing_expectation', event.target.value)}
+              rows={3}
+            />
+          </label>
+
+          <label>
+            What is one thing you would improve?
+            <textarea
+              value={form.improvement ?? ''}
+              onChange={(event) => update('improvement', event.target.value)}
+              rows={3}
+            />
+          </label>
+
+          <label>
+            Any final comments?
+            <textarea
+              value={form.final_comments ?? ''}
+              onChange={(event) => update('final_comments', event.target.value)}
+              rows={3}
+            />
+          </label>
+
+          {status && <p className="feedbackStatus">{status}</p>}
+        </div>
+
+        <div className="demoFeedbackActions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" disabled={submitting || !canSubmit}>
+            {submitting ? 'Saving...' : 'Submit feedback'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
@@ -1074,6 +1301,7 @@ export function App() {
   const [submittedHumanAudits, setSubmittedHumanAudits] = useState<Record<number, boolean>>({});
   const [dismissedHumanAudits, setDismissedHumanAudits] = useState<Record<number, boolean>>({});
   const [showUsagePolicy, setShowUsagePolicy] = useState(false);
+  const [showDemoFeedback, setShowDemoFeedback] = useState(false);
   const [showRecentChatsPanel, setShowRecentChatsPanel] = useState(false);
   const [showAdminDashboardPanel, setShowAdminDashboardPanel] = useState(false);
   const [showEvidencePanel, setShowEvidencePanel] = useState(true);
@@ -1089,6 +1317,7 @@ export function App() {
   }, [status]);
 
   const isAdmin = user?.role === 'admin';
+  const isTesterUser = Boolean(user && /^tester\d{2}@example\.com$/i.test(user.email));
   const showRecentChats = showRecentChatsPanel;
   const showAdminDashboard = isAdmin && showAdminDashboardPanel;
   const showEvidence = showEvidencePanel;
@@ -1439,6 +1668,7 @@ export function App() {
     setShowRecentChatsPanel(false);
     setShowAdminDashboardPanel(false);
     setShowEvidencePanel(true);
+    setShowDemoFeedback(false);
     setRightPanelView('evidence');
     setShowUserMenu(false);
     setCenterView('chat');
@@ -1582,6 +1812,7 @@ export function App() {
       } ${showRecentChats ? 'withRecentChats' : ''} ${showEvidence ? 'withEvidence' : ''}`}
     >
       {showUsagePolicy && <UsagePolicyModal onClose={() => setShowUsagePolicy(false)} />}
+      {showDemoFeedback && <DemoFeedbackModal onClose={() => setShowDemoFeedback(false)} />}
       {showAdminDashboard && (
       <aside className="sidebar adminDashboardPanel">
         <div className="sidebarTop">
@@ -1873,6 +2104,14 @@ export function App() {
               <span>{centerSubtitle}</span>
             </div>
           </div>
+          {isTesterUser && (
+            <div className="headerCenterAction">
+              <button className="demoFeedbackButton" onClick={() => setShowDemoFeedback(true)}>
+                <FileQuestion size={17} />
+                Demo feedback
+              </button>
+            </div>
+          )}
           <div className="headerActions">
             <div className="userBadge">
               <CheckCircle2 size={16} />

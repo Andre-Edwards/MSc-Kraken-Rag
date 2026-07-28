@@ -1546,6 +1546,34 @@ textarea:focus {
   gap: 10px;
 }
 
+.headerCenterAction {
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.demoFeedbackButton {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 0 17px;
+  background: linear-gradient(135deg, rgba(113, 50, 245, 0.92), rgba(47, 140, 255, 0.86));
+  color: #fff;
+  font-weight: 850;
+  box-shadow: 0 16px 40px rgba(47, 140, 255, 0.2);
+}
+
+.demoFeedbackButton:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 20px 54px rgba(113, 50, 245, 0.28);
+}
+
 .userMenu {
   position: relative;
 }
@@ -3532,6 +3560,141 @@ summary strong {
   margin: 0 0 10px;
 }
 
+.demoFeedbackOverlay {
+  z-index: 220;
+  background: rgba(5, 1, 15, 0.76);
+  backdrop-filter: blur(12px);
+}
+
+.demoFeedbackModal {
+  width: min(760px, calc(100vw - 32px));
+  border-color: rgba(143, 99, 255, 0.28);
+  border-radius: 18px;
+  background: rgba(18, 10, 31, 0.98);
+  color: var(--kraken-text);
+  box-shadow: 0 34px 120px rgba(0, 0, 0, 0.46);
+}
+
+.demoFeedbackModal .modalHeader {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.demoFeedbackModal .modalHeader span {
+  display: block;
+  margin-top: 6px;
+  color: var(--kraken-muted);
+  font-weight: 700;
+}
+
+.demoFeedbackModal .iconButton {
+  color: var(--kraken-text);
+}
+
+.demoFeedbackBody {
+  overflow: auto;
+  display: grid;
+  gap: 15px;
+  padding: 20px 22px;
+}
+
+.demoFeedbackBody label {
+  display: grid;
+  gap: 7px;
+  color: var(--kraken-text);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.demoFeedbackBody label span {
+  color: var(--kraken-muted);
+  font-weight: 650;
+}
+
+.demoFeedbackBody input,
+.demoFeedbackBody select,
+.demoFeedbackBody textarea {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+  padding: 11px 12px;
+  font: inherit;
+  font-weight: 700;
+}
+
+.demoFeedbackBody select option {
+  color: #111827;
+}
+
+.demoFeedbackBody textarea {
+  min-height: 82px;
+  resize: vertical;
+}
+
+.demoFeedbackBody input:focus,
+.demoFeedbackBody select:focus,
+.demoFeedbackBody textarea:focus {
+  outline: 2px solid rgba(47, 140, 255, 0.38);
+  border-color: rgba(47, 140, 255, 0.68);
+}
+
+.demoScoreGrid,
+.demoCompactGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.demoCompactGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inlineCheck {
+  display: flex !important;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 10px !important;
+  min-height: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 0 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.inlineCheck input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--kraken-purple-soft);
+}
+
+.demoFeedbackActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 22px 20px;
+}
+
+.demoFeedbackActions button {
+  min-height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 0 18px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kraken-text);
+  font-weight: 850;
+}
+
+.demoFeedbackActions button[type='submit'] {
+  border-color: rgba(143, 99, 255, 0.48);
+  background: linear-gradient(135deg, var(--kraken-purple), var(--kraken-purple-soft));
+}
+
+.demoFeedbackActions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .modalAction {
   margin: 0 22px 20px auto;
 }
@@ -3589,8 +3752,18 @@ summary strong {
     flex-direction: column;
   }
 
+  .headerCenterAction {
+    position: static;
+    transform: none;
+  }
+
   .headerActions {
     flex-wrap: wrap;
+  }
+
+  .demoScoreGrid,
+  .demoCompactGrid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -3640,6 +3813,11 @@ summary strong {
     margin: 0 -18px;
     padding-left: 18px;
     padding-right: 18px;
+  }
+
+  .krakenShell .headerCenterAction {
+    position: static;
+    transform: none;
   }
 
   .krakenShell .conversation {

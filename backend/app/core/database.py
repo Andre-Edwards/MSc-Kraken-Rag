@@ -105,6 +105,24 @@ def init_db() -> None:
                 FOREIGN KEY(chat_log_id) REFERENCES chat_logs(id)
             );
 
+            CREATE TABLE IF NOT EXISTS demo_feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                role_department TEXT,
+                ease_score INTEGER NOT NULL,
+                helpfulness_score INTEGER NOT NULL,
+                trustworthiness_score INTEGER NOT NULL,
+                citations_useful TEXT NOT NULL,
+                incorrect_or_misleading INTEGER NOT NULL,
+                incorrect_notes TEXT,
+                missing_expectation TEXT,
+                improvement TEXT,
+                would_use_at_work TEXT NOT NULL,
+                final_comments TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS human_audits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,

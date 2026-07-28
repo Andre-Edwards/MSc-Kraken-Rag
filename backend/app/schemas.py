@@ -78,6 +78,20 @@ class FeedbackRequest(BaseModel):
     comment: str | None = None
 
 
+class DemoFeedbackRequest(BaseModel):
+    role_department: str | None = Field(default=None, max_length=120)
+    ease_score: int = Field(ge=1, le=5)
+    helpfulness_score: int = Field(ge=1, le=5)
+    trustworthiness_score: int = Field(ge=1, le=5)
+    citations_useful: str = Field(max_length=20)
+    incorrect_or_misleading: bool
+    incorrect_notes: str | None = Field(default=None, max_length=1000)
+    missing_expectation: str | None = Field(default=None, max_length=1000)
+    improvement: str | None = Field(default=None, max_length=1000)
+    would_use_at_work: str = Field(max_length=20)
+    final_comments: str | None = Field(default=None, max_length=1000)
+
+
 class HumanAuditRequest(BaseModel):
     chat_log_id: int
     groundedness_score: int = Field(ge=1, le=5)

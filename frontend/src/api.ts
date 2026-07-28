@@ -5,6 +5,7 @@ import type {
   ChatHistoryItem,
   ChatResponse,
   CitationClickPayload,
+  DemoFeedbackPayload,
   DocumentItem,
   HumanAuditPayload,
   IndexStrategy,
@@ -175,6 +176,13 @@ export async function sendFeedback(chat_log_id: number, rating: number, comment?
   return request('/api/chat/feedback', {
     method: 'POST',
     body: JSON.stringify({ chat_log_id, rating, comment, feedback_type }),
+  });
+}
+
+export async function sendDemoFeedback(payload: DemoFeedbackPayload): Promise<{ ok: boolean; demo_feedback_id: number }> {
+  return request('/api/chat/demo-feedback', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
 

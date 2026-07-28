@@ -10,7 +10,14 @@ from app.api.deps import get_current_user, require_admin
 from app.core.config import settings
 from app.core.database import get_connection, get_retrieval_settings, utc_now
 from app.models import VALID_STRATEGIES
-from app.schemas import ChatRequest, CitationClickRequest, FeedbackRequest, HumanAuditRequest, InsightResolutionRequest
+from app.schemas import (
+    ChatRequest,
+    CitationClickRequest,
+    DemoFeedbackRequest,
+    FeedbackRequest,
+    HumanAuditRequest,
+    InsightResolutionRequest,
+)
 from app.services.openai_client import OpenAIService
 from app.services.rag import answer_question
 from app.services.supabase_audit import mirror_audit_event
@@ -477,6 +484,66 @@ def feedback(payload: FeedbackRequest, user: dict = Depends(get_current_user)) -
         created_at=created_at,
     )
     return {"ok": True, "feedback_id": feedback_id}
+
+
+@router.post("/demo-feedback")
+def demo_feedback(payload: DemoFeedbackRequest, user: dict = Depends(get_current_user)) -> dict:
+    citations_useful = payload.citations_useful.strip().lower()
+    if citations_useful not in {"yes", "somewhat", "no"}:
+        raise HTTPException(status_code=400, detail="Invalid citation usefulness value")
+    would_use_at_work = payload.would_use_at_work.strip().lower()
+    if would_use_at_work not in {"yes", "maybe", "no"}:
+        raise HTTPException(status_code=400, detail="Invalid workplace use value")
+
+    created_at = utc_now()
+    with get_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO demo_feedback (
+                user_id, role_department, ease_score, helpfulness_score, trustworthiness_score,
+                citations_useful, incorrect_or_misleading, incorrect_notes, missing_expectation,
+                improvement, would_use_at_work, final_comments, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user["id"],
+                payload.role_department,
+                payload.ease_score,
+                payload.helpfulness_score,
+                payload.trustworthiness_score,
+                citations_useful,
+                1 if payload.incorrect_or_misleading else 0,
+                payload.incorrect_notes,
+                payload.missing_expectation,
+                payload.improvement,
+                would_use_at_work,
+                payload.final_comments,
+                created_at,
+            ),
+        )
+    demo_feedback_id = cur.lastrowid
+    mirror_audit_event(
+        "demo_feedback",
+        {
+            "demo_feedback_id": demo_feedback_id,
+            "role_department": payload.role_department,
+            "ease_score": payload.ease_score,
+            "helpfulness_score": payload.helpfulness_score,
+            "trustworthiness_score": payload.trustworthiness_score,
+            "citations_useful": citations_useful,
+            "incorrect_or_misleading": payload.incorrect_or_misleading,
+            "incorrect_notes": payload.incorrect_notes,
+            "missing_expectation": payload.missing_expectation,
+            "improvement": payload.improvement,
+            "would_use_at_work": would_use_at_work,
+            "final_comments": payload.final_comments,
+        },
+        local_id=demo_feedback_id,
+        user_id=user["id"],
+        created_at=created_at,
+    )
+    return {"ok": True, "demo_feedback_id": demo_feedback_id}
 
 
 @router.post("/human-audit")
@@ -1004,6 +1071,7 @@ def export_logs(
         chat_sessions = [dict(row) for row in conn.execute("SELECT * FROM chat_sessions ORDER BY id").fetchall()]
         chat_logs = [dict(row) for row in conn.execute("SELECT * FROM chat_logs ORDER BY id").fetchall()]
         feedback_rows = [dict(row) for row in conn.execute("SELECT * FROM feedback ORDER BY id").fetchall()]
+        demo_feedback_rows = [dict(row) for row in conn.execute("SELECT * FROM demo_feedback ORDER BY id").fetchall()]
         human_audits = [dict(row) for row in conn.execute("SELECT * FROM human_audits ORDER BY id").fetchall()]
         citation_events = [dict(row) for row in conn.execute("SELECT * FROM citation_events ORDER BY id").fetchall()]
 
@@ -1018,6 +1086,7 @@ def export_logs(
         "chat_sessions": chat_sessions,
         "chat_logs": chat_logs,
         "feedback": feedback_rows,
+        "demo_feedback": demo_feedback_rows,
         "human_audits": human_audits,
         "citation_events": citation_events,
     }
