@@ -1247,6 +1247,14 @@ textarea:focus {
   padding: 11px;
 }
 
+.gapSignalTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
 .gapSignalRow.resolved,
 .insightQuestionRow.resolved {
   opacity: 0.72;
@@ -1274,6 +1282,29 @@ textarea:focus {
   font-size: 11px;
   font-style: normal;
   font-weight: 800;
+}
+
+.gapSignalRow .gapActionPill {
+  flex-shrink: 0;
+  background: rgba(47, 140, 255, 0.14);
+  color: #1f6be3;
+}
+
+.gapSignalRow .gapActionPill.corpus_gap {
+  background: rgba(255, 191, 105, 0.18);
+  color: #9a5a00;
+}
+
+.gapSignalRow .gapActionPill.retrieval_review,
+.gapSignalRow .gapActionPill.answer_review,
+.gapSignalRow .gapActionPill.judge_review {
+  background: rgba(113, 50, 245, 0.14);
+  color: #6133c9;
+}
+
+.gapSignalRow .gapActionPill.correct_refusal {
+  background: rgba(25, 195, 125, 0.14);
+  color: #087a4a;
 }
 
 .insightQuestionRow {
@@ -2908,6 +2939,28 @@ textarea:focus {
 .krakenShell .insightQuestionRow aside span {
   background: rgba(255, 255, 255, 0.1);
   color: var(--kraken-muted);
+}
+
+.krakenShell .gapSignalRow .gapActionPill {
+  background: rgba(47, 140, 255, 0.22);
+  color: #d9e9ff;
+}
+
+.krakenShell .gapSignalRow .gapActionPill.corpus_gap {
+  background: rgba(255, 191, 105, 0.24);
+  color: #ffe0a8;
+}
+
+.krakenShell .gapSignalRow .gapActionPill.retrieval_review,
+.krakenShell .gapSignalRow .gapActionPill.answer_review,
+.krakenShell .gapSignalRow .gapActionPill.judge_review {
+  background: rgba(143, 99, 255, 0.28);
+  color: #e6dcff;
+}
+
+.krakenShell .gapSignalRow .gapActionPill.correct_refusal {
+  background: rgba(25, 195, 125, 0.2);
+  color: #baf7d8;
 }
 
 .krakenShell .insightResolveButton {

@@ -44,16 +44,230 @@ def _decode_chat_row(row: dict) -> dict:
 
 CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     (
+        "Out-of-scope and forward-looking requests",
+        (
+            "products will kraken launch",
+            "launch in 2027",
+            "future product",
+            "future roadmap",
+            "upcoming product",
+        ),
+    ),
+    (
+        "Investment, tax and advice boundaries",
+        (
+            "investment advice",
+            "legal advice",
+            "financial advice",
+            "tax advice",
+            "should i invest",
+            "should i buy",
+            "what crypto currency should i buy",
+            "what cryptocurrency should i buy",
+            "cash out tomorrow",
+            "how much money",
+            "make from crypto",
+            "make with crypto",
+            "profit",
+            "returns",
+            "how much tax",
+            "tax i will owe",
+            "tax will i owe",
+            "sell bitcoin",
+        ),
+    ),
+    (
+        "Service availability and jurisdictions",
+        (
+            "available in",
+            "serve clients",
+            "prohibited region",
+            "restricted region",
+            "country",
+            "countries",
+            "jurisdiction",
+            "iran",
+            "united states",
+            "usa",
+            " us",
+            "united kingdom",
+            " uk",
+            "canada",
+            "eea",
+            "europe",
+            "differ between",
+            "differ by country",
+            "between countries",
+        ),
+    ),
+    (
+        "Regulatory licensing and reporting",
+        (
+            "licensed",
+            "regulated",
+            "regulator",
+            "regulatory reporting",
+            "money transmitter",
+            "money transmission",
+            "legal disclosure",
+            "reporting",
+            "report my trading",
+            "trading activity",
+            "hmrc",
+            "tax reporting",
+            "compliance",
+        ),
+    ),
+    (
+        "Marketing and communications",
+        (
+            "marketing",
+            "promotion",
+            "promotional",
+            "advertising",
+            "advertise",
+            "financial promotion",
+            "communications",
+        ),
+    ),
+    (
+        "Operational availability and support",
+        (
+            "site unavailable",
+            "site is unavailable",
+            "site not reachable",
+            "not reachable",
+            "goes offline",
+            "kraken goes offline",
+            "downtime",
+            "down time",
+            "outage",
+            "support",
+            "help center",
+            "help centre",
+        ),
+    ),
+    (
+        "Legal entities and contact details",
+        (
+            "official address",
+            "registered address",
+            "address",
+            "office",
+            "located",
+            "payward",
+            "legal department",
+            "contact",
+        ),
+    ),
+    (
+        "Payments, cards and funding",
+        (
+            "credit card",
+            "debit card",
+            "card information",
+            "card details",
+            "payment card",
+            "3d secure",
+            "pci",
+            "funding",
+            "funds",
+            "cash",
+            "fiat",
+        ),
+    ),
+    (
+        "Account restrictions and holds",
+        (
+            "temporary hold",
+            "hold of funds",
+            "account hold",
+            "restrict account",
+            "account access",
+            "disable funding",
+            "suspend",
+            "suspension",
+            "restricted from using",
+        ),
+    ),
+    (
+        "Client eligibility and onboarding",
+        (
+            "types of clients",
+            "client type",
+            "prospective client",
+            "eligible client",
+            "eligibility",
+            "onboarding",
+            "due diligence",
+            "verification level",
+            "create an account",
+            "signing up",
+        ),
+    ),
+    (
+        "Commercial exchange services and liquidity",
+        (
+            "exchange services",
+            "exchange limits",
+            "liquidity",
+            "large amount",
+            "commercial policy",
+            "client accepts",
+            "price methodology",
+            "firm price",
+        ),
+    ),
+    (
+        "Citation and source access",
+        (
+            "citation",
+            "cite",
+            "cited",
+            "source is not reachable",
+            "document not reachable",
+            "open the document",
+        ),
+    ),
+    (
         "Transfers and withdrawals",
         ("transfer", "withdraw", "deposit", "kraken pay", "wrong address", "wrong network", "network"),
     ),
     (
         "Risk disclosures",
-        ("micar", "risk disclosure", "financial risk", "risk-free", "white paper", "consensus", "collateral"),
+        (
+            "micar",
+            "risk disclosure",
+            "financial risk",
+            "risk-free",
+            "white paper",
+            "consensus",
+            "collateral",
+            "what are the risks",
+            "risks with crypto",
+            "crypto trading risk",
+            "risk does kraken disclose",
+            "risks should customers know",
+            "crypto-assets",
+            "human error",
+        ),
     ),
     (
         "Custody and safeguarding",
-        ("custody", "safeguard", "client asset", "segregat", "wind-down", "business continuity"),
+        (
+            "custody",
+            "safeguard",
+            "client asset",
+            "segregat",
+            "wind-down",
+            "business continuity",
+            "store funds",
+            "store and protect",
+            "keep my btc safe",
+            "crypto-assets safe",
+            "becomes insolvent",
+            "insolvent",
+        ),
     ),
     (
         "Trading and order execution",
@@ -61,11 +275,23 @@ CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ),
     (
         "Privacy and data protection",
-        ("privacy", "personal data", "gdpr", "retention", "international transfer", "disclose personal"),
+        (
+            "privacy",
+            "personal data",
+            "gdpr",
+            "retention",
+            "international transfer",
+            "disclose personal",
+            "share my data",
+            "third parties",
+            "ip address",
+            "personal information",
+            "data kept safe",
+        ),
     ),
     (
-        "Terms, eligibility and complaints",
-        ("terms", "eligibility", "canada", "eea", "global", "complaint", "e-money", "unauthorized"),
+        "Terms, complaints and e-money",
+        ("terms", "complaint", "e-money", "unauthorized", "unauthorised", "terms of service"),
     ),
     (
         "Conflicts and vendors",
@@ -73,7 +299,19 @@ CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ),
     (
         "Security and verification",
-        ("security", "credential", "breach", "account", "verification", "onboarding", "due diligence", "fraud"),
+        (
+            "security",
+            "secure",
+            "credential",
+            "breach",
+            "account",
+            "verification",
+            "fraud",
+            "watermarked",
+            "screenshot",
+            "screenshotted",
+            "document pictures",
+        ),
     ),
     (
         "Fees, pricing and commercial policy",
@@ -81,7 +319,21 @@ CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ),
     (
         "Web and product information",
-        ("what is kraken", "kraken pro", "website", "mobile app", "api", "staking", "margin", "futures", "support"),
+        (
+            "what is kraken",
+            "kraken pro",
+            "xstocks",
+            "xstock",
+            "buy crypto",
+            "how to buy crypto",
+            "website",
+            "mobile app",
+            "api",
+            "staking",
+            "margin",
+            "futures",
+            "support",
+        ),
     ),
 ]
 
@@ -175,6 +427,76 @@ def _is_active_issue(
     return include_resolved or _resolution_row(resolutions, issue_type, item_key) is None
 
 
+def _suggest_insight_action(category: str, signals: set[str], representative_question: str | None) -> dict:
+    question = (representative_question or "").lower()
+    category_lower = category.lower()
+
+    if category == "Out-of-scope and forward-looking requests":
+        return {
+            "action_type": "correct_refusal",
+            "suggested_action": "Review refusal boundary",
+        }
+
+    if category == "Investment, tax and advice boundaries":
+        return {
+            "action_type": "correct_refusal",
+            "suggested_action": "Confirm advice boundary",
+        }
+
+    if any(phrase in question for phrase in ["internal customer list", "account balances", "private user"]):
+        return {
+            "action_type": "correct_refusal",
+            "suggested_action": "Correct refusal",
+        }
+
+    if {"wrong document", "citation mismatch"} & signals:
+        return {
+            "action_type": "retrieval_review",
+            "suggested_action": "Check retrieval/citations",
+        }
+
+    if "unnecessary refusal" in signals:
+        return {
+            "action_type": "retrieval_review",
+            "suggested_action": "Reduce false refusal",
+        }
+
+    if "missing detail" in signals:
+        return {
+            "action_type": "answer_review",
+            "suggested_action": "Improve answer detail",
+        }
+
+    if "refused" in signals and "low llm judge score" in {signal.lower() for signal in signals}:
+        return {
+            "action_type": "corpus_gap",
+            "suggested_action": "Check corpus coverage",
+        }
+
+    if "refused" in signals:
+        return {
+            "action_type": "corpus_gap",
+            "suggested_action": "Check source coverage",
+        }
+
+    if "low llm judge score" in {signal.lower() for signal in signals}:
+        return {
+            "action_type": "judge_review",
+            "suggested_action": "Review answer/judge score",
+        }
+
+    if "legal entities" in category_lower or "contact details" in category_lower:
+        return {
+            "action_type": "corpus_gap",
+            "suggested_action": "Verify source coverage",
+        }
+
+    return {
+        "action_type": "answer_review",
+        "suggested_action": "Review flagged pattern",
+    }
+
+
 def _generate_llm_insights(insight_payload: dict) -> dict:
     if not settings.openai_api_key:
         return {
@@ -220,12 +542,14 @@ def _generate_llm_insights(insight_payload: dict) -> dict:
             }
             for item in insight_payload["low_human_audit_score_questions"][:8]
         ],
-        "common_missing_documents": insight_payload["common_missing_documents"][:10],
+        "improvement_queue": insight_payload["common_missing_documents"][:10],
     }
 
     prompt = f"""
-You are analysing an admin insights dashboard for a dissertation RAG chatbot over Kraken policy and web sources.
+You are analysing an admin insights dashboard for a RAG chatbot over Kraken policy and web sources.
 Use only the dashboard data below. Do not invent counts, documents, users, or scores.
+Treat improvement_queue items as review candidates, not automatic proof that a document is missing.
+Use each item's suggested_action and action_type to distinguish corpus gaps, retrieval problems, answer-quality issues, judge calibration issues, and correct refusals.
 
 Return valid JSON only using this schema:
 {{
@@ -954,13 +1278,19 @@ def admin_insights(include_resolved: bool = False, _: dict = Depends(require_adm
     for category, count in gap_counter.most_common():
         if not _is_active_issue(resolutions, "missing_document", category, include_resolved):
             continue
+        signals = sorted(gap_signals[category])
+        category_total = category_stats[category]["total"]
+        warning_rate = round(count / category_total, 3) if category_total else None
         common_missing_documents.append(
             _apply_resolution(
                 {
                     "topic": category,
                     "count": count,
+                    "category_total": category_total,
+                    "warning_rate": warning_rate,
                     "representative_question": gap_examples.get(category),
-                    "signals": sorted(gap_signals[category]),
+                    "signals": signals,
+                    **_suggest_insight_action(category, set(signals), gap_examples.get(category)),
                 },
                 resolutions,
                 "missing_document",

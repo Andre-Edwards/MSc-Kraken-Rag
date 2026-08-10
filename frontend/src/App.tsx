@@ -452,9 +452,9 @@ function AdminInsightsDashboard({
                 icon={<TrendingDown size={17} />}
               />
               <InsightStatusCard
-                label="Corpus gap topics"
+                label="Improvement topics"
                 value={insights.summary.corpus_gap_topics}
-                detail="Repeated weak-answer themes"
+                detail="Repeated warning themes"
                 icon={<BookOpen size={17} />}
               />
             </div>
@@ -479,7 +479,8 @@ function AdminInsightsDashboard({
                         <div>
                           <strong>{item.category}</strong>
                           <span>
-                            {item.total} question{item.total === 1 ? '' : 's'} | warning signals {warningCount}
+                            {item.total} question{item.total === 1 ? '' : 's'} | warning signals {warningCount} |{' '}
+                            {Math.round(warningRate)}% flagged
                           </span>
                           <span>
                             Refusals {item.refusals} | low LLM {item.low_llm} | low human {item.low_human}
@@ -513,44 +514,62 @@ function AdminInsightsDashboard({
 
               <section className="insightPanel">
                 <div className="insightPanelHeader">
-                  <strong>Common missing documents</strong>
+                  <strong>Improvement queue</strong>
+                  <span>Grouped warning patterns and next review actions</span>
                 </div>
                 <p className="insightExplainer">
                   A signal is a warning. Examples are: refused answers, no citations, low LLM judge scores, wrong
-                  document feedback, missing detail feedback, or citation mismatch feedback.
+                  document feedback, missing detail feedback, or citation mismatch feedback. Suggested actions are
+                  review starting points, not final judgements.
                 </p>
                 <div className="gapSignalList">
-                  {insights.common_missing_documents.map((item) => (
-                    <article className={`gapSignalRow ${item.resolved ? 'resolved' : ''}`} key={item.topic}>
-                      <strong>{item.topic}</strong>
-                      <span>{item.count} signal{item.count === 1 ? '' : 's'}</span>
-                      {item.representative_question && <p>{item.representative_question}</p>}
-                      <div>
-                        {item.signals.map((signal) => (
-                          <em key={signal}>{signal}</em>
-                        ))}
-                      </div>
-                      {item.resolved && (
-                        <p className="insightNote">
-                          Resolved by {item.resolved_by_email ?? 'admin'}
-                          {item.resolved_at ? ` on ${formatRecentDate(item.resolved_at)}` : ''}
-                        </p>
-                      )}
-                      <button
-                        className="insightResolveButton"
-                        disabled={resolvingKey === `${item.issue_type}:${item.item_key}`}
-                        onClick={() => onResolve(item.issue_type, item.item_key, !item.resolved)}
-                      >
-                        {resolvingKey === `${item.issue_type}:${item.item_key}`
-                          ? 'Saving...'
-                          : item.resolved
-                            ? 'Unresolve'
-                            : 'Resolve'}
-                      </button>
-                    </article>
-                  ))}
+                  {insights.common_missing_documents.map((item) => {
+                    const fallbackRate = item.category_total ? item.count / item.category_total : null;
+                    const warningPercent = Math.round(((item.warning_rate ?? fallbackRate) ?? 0) * 100);
+                    return (
+                      <article className={`gapSignalRow ${item.resolved ? 'resolved' : ''}`} key={item.topic}>
+                        <div className="gapSignalTitleRow">
+                          <strong>{item.topic}</strong>
+                          {item.suggested_action && (
+                            <em className={`gapActionPill ${item.action_type ?? 'answer_review'}`}>
+                              {item.suggested_action}
+                            </em>
+                          )}
+                        </div>
+                        <span>
+                          {item.count} signal{item.count === 1 ? '' : 's'}
+                          {item.category_total
+                            ? ` from ${item.category_total} questions | ${warningPercent}% flagged`
+                            : ''}
+                        </span>
+                        {item.representative_question && <p>{item.representative_question}</p>}
+                        <div>
+                          {item.signals.map((signal) => (
+                            <em key={signal}>{signal}</em>
+                          ))}
+                        </div>
+                        {item.resolved && (
+                          <p className="insightNote">
+                            Resolved by {item.resolved_by_email ?? 'admin'}
+                            {item.resolved_at ? ` on ${formatRecentDate(item.resolved_at)}` : ''}
+                          </p>
+                        )}
+                        <button
+                          className="insightResolveButton"
+                          disabled={resolvingKey === `${item.issue_type}:${item.item_key}`}
+                          onClick={() => onResolve(item.issue_type, item.item_key, !item.resolved)}
+                        >
+                          {resolvingKey === `${item.issue_type}:${item.item_key}`
+                            ? 'Saving...'
+                            : item.resolved
+                              ? 'Unresolve'
+                              : 'Resolve'}
+                        </button>
+                      </article>
+                    );
+                  })}
                   {insights.common_missing_documents.length === 0 && (
-                    <p className="insightEmpty">No clear corpus gap signals yet.</p>
+                    <p className="insightEmpty">No improvement items yet.</p>
                   )}
                 </div>
               </section>

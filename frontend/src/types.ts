@@ -281,8 +281,12 @@ export interface AdminInsights {
   common_missing_documents: Array<InsightResolutionFields & {
     topic: string;
     count: number;
+    category_total?: number;
+    warning_rate?: number | null;
     representative_question?: string | null;
     signals: string[];
+    action_type?: string;
+    suggested_action?: string;
   }>;
   llm_generated_insights?: {
     available: boolean;
